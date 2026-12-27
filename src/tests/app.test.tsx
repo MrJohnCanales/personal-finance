@@ -130,6 +130,73 @@ beforeEach(() => {
 })
 
 describe('Application and authentication', () => {
+  it('switches language before sign-in and retains Spanish across routes, refresh and sign-out', async () => {
+    const user = userEvent.setup()
+    const view = render(<App />)
+    await screen.findByRole('heading', { name: 'Sign in' })
+    await user.selectOptions(screen.getByLabelText('Language'), 'es')
+    expect(
+      screen.getByRole('heading', { name: 'Iniciar sesión' }),
+    ).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('es')
+    expect(document.title).toBe('Finanzas personales')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+    expect(
+      await screen.findByText('Ingresa un correo electrónico válido.'),
+    ).toBeInTheDocument()
+    await user.type(
+      screen.getByLabelText('Correo electrónico'),
+      'test@example.com',
+    )
+    await user.type(screen.getByLabelText('Contraseña'), 'example-password')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Panel' }),
+    ).toBeInTheDocument()
+    for (const page of ['Transacciones', 'Informes', 'Ajustes']) {
+      await user.click(screen.getByRole('link', { name: page }))
+      expect(
+        await screen.findByRole('heading', { name: page }),
+      ).toBeInTheDocument()
+    }
+    expect(localStorage.getItem('personal-finance-language')).toBe('es')
+    view.unmount()
+    render(<App />)
+    expect(
+      await screen.findByRole('heading', { name: 'Ajustes' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Iniciar sesión' }),
+    ).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Idioma'), 'en')
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(localStorage.getItem('personal-finance-language')).toBe('en')
+  })
+
+  it('selects Spanish from an invitation link without consuming the token automatically', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/auth/confirm#token_hash=test-hash&type=invite&lang=es',
+    )
+    const user = userEvent.setup()
+    render(<App />)
+    expect(
+      await screen.findByRole('heading', { name: 'Aceptar invitación' }),
+    ).toBeInTheDocument()
+    expect(auth.verifyOtp).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Elige una contraseña' }),
+    ).toBeInTheDocument()
+    expect(auth.verifyOtp).toHaveBeenCalledWith({
+      token_hash: 'test-hash',
+      type: 'invite',
+    })
+    expect(window.location.hash).toBe('')
+    expect(localStorage.getItem('personal-finance-language')).toBe('es')
+  })
   it('redirects anonymous users and signs in with validated credentials', async () => {
     window.history.replaceState(null, '', '/transactions')
     const user = userEvent.setup()

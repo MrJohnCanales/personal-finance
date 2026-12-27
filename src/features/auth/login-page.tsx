@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { useForm } from 'react-hook-form'
@@ -10,6 +11,7 @@ import { authButtonClass, authInputClass } from './auth-styles'
 import { loginSchema } from './auth-schemas'
 
 export function LoginPage() {
+  const { t, validation, error: localizedError } = useLocale()
   const { configured, loading, session } = useAuth()
   const [message, setMessage] = useState('')
   const {
@@ -36,18 +38,18 @@ export function LoginPage() {
   })
 
   return (
-    <AuthLayout title="Sign in">
+    <AuthLayout title={t('Sign in')}>
       <p className="text-sm text-muted-foreground">
-        Access your private, invitation-only account.
+        {t('Access your private, invitation-only account.')}
       </p>
       {!configured && (
         <p role="alert" className="text-sm text-destructive">
-          Supabase configuration is required before signing in.
+          {t('Supabase configuration is required before signing in.')}
         </p>
       )}
       <form className="space-y-4" onSubmit={submit} noValidate>
         <label className="block space-y-1 text-sm font-medium">
-          Email
+          {t('Email')}
           <input
             {...register('email')}
             type="email"
@@ -58,11 +60,11 @@ export function LoginPage() {
         </label>
         {errors.email && (
           <p role="alert" className="text-sm text-destructive">
-            {errors.email.message}
+            {validation(errors.email.message ?? 'Check the value entered.')}
           </p>
         )}
         <label className="block space-y-1 text-sm font-medium">
-          Password
+          {t('Password')}
           <input
             {...register('password')}
             type="password"
@@ -73,26 +75,26 @@ export function LoginPage() {
         </label>
         {errors.password && (
           <p role="alert" className="text-sm text-destructive">
-            {errors.password.message}
+            {validation(errors.password.message ?? 'Check the value entered.')}
           </p>
         )}
         {message && (
           <p role="alert" className="text-sm text-destructive">
-            {message}
+            {localizedError(message)}
           </p>
         )}
         <button
           className={authButtonClass}
           disabled={!configured || loading || isSubmitting}
         >
-          {isSubmitting ? 'Signing in...' : 'Sign in'}
+          {isSubmitting ? t('Signing in...') : t('Sign in')}
         </button>
       </form>
       <Link
         to="/forgot-password"
         className="block text-center text-sm font-medium text-primary"
       >
-        Forgot password?
+        {t('Forgot password?')}
       </Link>
     </AuthLayout>
   )

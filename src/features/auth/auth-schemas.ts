@@ -1,8 +1,13 @@
 import { z } from 'zod'
 
-export const emailSchema = z.object({ email: z.email().trim() })
+export const emailSchema = z.object({
+  email: z.email('Enter a valid email address.').trim(),
+})
 export const loginSchema = emailSchema.extend({
-  password: z.string().min(1, 'Enter your password.').max(256),
+  password: z
+    .string()
+    .min(1, 'Enter your password.')
+    .max(256, 'Use at most 256 characters.'),
 })
 export const passwordSchema = z
   .object({

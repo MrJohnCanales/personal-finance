@@ -1,6 +1,7 @@
+import { useLocale } from '@/app/locale-context'
 import { Card } from '@/components/ui/card'
-import { chartDate, chartLabel, type DateRange } from '@/lib/financial-period'
-import { formatMoney } from '@/lib/money'
+import { chartDate, type DateRange } from '@/lib/financial-period'
+import type { Message } from '@/lib/i18n'
 import {
   formatPercent,
   savingsRate,
@@ -24,13 +25,16 @@ function MoneyChange({
   currency: Currency
   relative: boolean
 }) {
+  const { money, language } = useLocale()
   const difference = BigInt(current) - BigInt(previous)
-  const share = relative ? formatPercent(difference, BigInt(previous)) : null
+  const share = relative
+    ? formatPercent(difference, BigInt(previous), language)
+    : null
   return (
     <div className="space-y-1">
       <p>
         {difference > 0n ? '+' : ''}
-        {formatMoney(difference.toString(), currency)}
+        {money(difference.toString(), currency)}
       </p>
       {share !== null && (
         <p className="text-xs text-muted-foreground">
@@ -49,19 +53,23 @@ export function ComparisonTable({
   report: ReportSnapshot
   previousRange: DateRange | null
 }) {
+  const { t, money, date, language, number } = useLocale()
   const { current, previous, currency } = report
-  const metrics: { key: 'income' | 'expenses' | 'net'; label: string }[] = [
+  const metrics: { key: 'income' | 'expenses' | 'net'; label: Message }[] = [
     { key: 'income', label: 'Income' },
     { key: 'expenses', label: 'Expenses' },
     { key: 'net', label: 'Net balance' },
   ]
   return (
     <Card className="min-w-0 space-y-3">
-      <h2 className="font-semibold">Period comparison</h2>
+      <h2 className="font-semibold">{t('Period comparison')}</h2>
       {previous && previousRange ? (
         <>
           <p className="text-xs text-muted-foreground">
-            Previous period {previousRange.from} to {previousRange.to}
+            {t('Previous period {from} to {to}', {
+              from: date(previousRange.from ?? previousRange.to),
+              to: date(previousRange.to),
+            })}
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -71,16 +79,16 @@ export function ComparisonTable({
                     scope="col"
                     className="px-3 py-3 text-left text-xs text-muted-foreground"
                   >
-                    Metric
+                    {t('Metric')}
                   </th>
                   <th scope="col" className={headingClass}>
-                    Current period
+                    {t('Current period')}
                   </th>
                   <th scope="col" className={headingClass}>
-                    Previous period
+                    {t('Previous period')}
                   </th>
                   <th scope="col" className={headingClass}>
-                    Change
+                    {t('Change')}
                   </th>
                 </tr>
               </thead>
@@ -91,13 +99,13 @@ export function ComparisonTable({
                       scope="row"
                       className="px-3 py-3 text-left font-medium whitespace-nowrap"
                     >
-                      {metric.label}
+                      {t(metric.label)}
                     </th>
                     <td className={cellClass}>
-                      {formatMoney(current[metric.key], currency)}
+                      {money(current[metric.key], currency)}
                     </td>
                     <td className={cellClass}>
-                      {formatMoney(previous[metric.key], currency)}
+                      {money(previous[metric.key], currency)}
                     </td>
                     <td className={cellClass}>
                       <MoneyChange
@@ -114,14 +122,16 @@ export function ComparisonTable({
                     scope="row"
                     className="px-3 py-3 text-left font-medium whitespace-nowrap"
                   >
-                    Savings rate
+                    {t('Savings rate')}
                   </th>
-                  <td className={cellClass}>{savingsRate(current) ?? 'N/A'}</td>
                   <td className={cellClass}>
-                    {savingsRate(previous) ?? 'N/A'}
+                    {savingsRate(current, language) ?? t('N/A')}
                   </td>
                   <td className={cellClass}>
-                    {savingsRateChange(current, previous) ?? 'N/A'}
+                    {savingsRate(previous, language) ?? t('N/A')}
+                  </td>
+                  <td className={cellClass}>
+                    {savingsRateChange(current, previous, language) ?? t('N/A')}
                   </td>
                 </tr>
                 <tr>
@@ -129,27 +139,29 @@ export function ComparisonTable({
                     scope="row"
                     className="px-3 py-3 text-left font-medium whitespace-nowrap"
                   >
-                    Transactions
+                    {t('Transactions')}
                   </th>
-                  <td className={cellClass}>{current.count}</td>
-                  <td className={cellClass}>{previous.count}</td>
+                  <td className={cellClass}>{number(current.count)}</td>
+                  <td className={cellClass}>{number(previous.count)}</td>
                   <td className={cellClass}>
                     {current.count > previous.count ? '+' : ''}
-                    {current.count - previous.count}
+                    {number(current.count - previous.count)}
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p className="text-xs text-muted-foreground">
-            Percentage changes for income and expenses require a positive
-            previous total. Savings rate change is expressed in percentage
-            points (pp).
+            {t(
+              'Percentage changes for income and expenses require a positive previous total. Savings rate change is expressed in percentage points (pp).',
+            )}
           </p>
         </>
       ) : (
         <p className="py-5 text-sm text-muted-foreground">
-          Choose a bounded date range to compare it with a previous period.
+          {t(
+            'Choose a bounded date range to compare it with a previous period.',
+          )}
         </p>
       )}
     </Card>
@@ -157,10 +169,15 @@ export function ComparisonTable({
 }
 
 export function TrendTable({ report }: { report: ReportSnapshot }) {
+  const { t, money, chartLabel, language, number } = useLocale()
   return (
     <Card className="min-w-0 space-y-3">
       <h2 className="font-semibold">
-        {report.granularity === 'month' ? 'Monthly' : 'Yearly'} report details
+        {t(
+          report.granularity === 'month'
+            ? 'Monthly report details'
+            : 'Yearly report details',
+        )}
       </h2>
       {report.trend.length ? (
         <div className="overflow-x-auto">
@@ -171,17 +188,19 @@ export function TrendTable({ report }: { report: ReportSnapshot }) {
                   scope="col"
                   className="px-3 py-3 text-left text-xs text-muted-foreground"
                 >
-                  Period
+                  {t('Period')}
                 </th>
-                {[
-                  'Income',
-                  'Expenses',
-                  'Net balance',
-                  'Savings rate',
-                  'Transactions',
-                ].map((label) => (
+                {(
+                  [
+                    'Income',
+                    'Expenses',
+                    'Net balance',
+                    'Savings rate',
+                    'Transactions',
+                  ] as const
+                ).map((label) => (
                   <th key={label} scope="col" className={headingClass}>
-                    {label}
+                    {t(label)}
                   </th>
                 ))}
               </tr>
@@ -196,44 +215,46 @@ export function TrendTable({ report }: { report: ReportSnapshot }) {
                     {chartLabel(chartDate(row.date), report.granularity)}
                   </th>
                   <td className={cellClass}>
-                    {formatMoney(row.income, report.currency)}
+                    {money(row.income, report.currency)}
                   </td>
                   <td className={cellClass}>
-                    {formatMoney(row.expenses, report.currency)}
+                    {money(row.expenses, report.currency)}
                   </td>
                   <td className={cellClass}>
-                    {formatMoney(row.net, report.currency)}
+                    {money(row.net, report.currency)}
                   </td>
-                  <td className={cellClass}>{savingsRate(row) ?? 'N/A'}</td>
-                  <td className={cellClass}>{row.count}</td>
+                  <td className={cellClass}>
+                    {savingsRate(row, language) ?? t('N/A')}
+                  </td>
+                  <td className={cellClass}>{number(row.count)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot className="border-t border-border font-semibold">
               <tr>
                 <th scope="row" className="px-3 py-3 text-left">
-                  Total
+                  {t('Total')}
                 </th>
                 <td className={cellClass}>
-                  {formatMoney(report.current.income, report.currency)}
+                  {money(report.current.income, report.currency)}
                 </td>
                 <td className={cellClass}>
-                  {formatMoney(report.current.expenses, report.currency)}
+                  {money(report.current.expenses, report.currency)}
                 </td>
                 <td className={cellClass}>
-                  {formatMoney(report.current.net, report.currency)}
+                  {money(report.current.net, report.currency)}
                 </td>
                 <td className={cellClass}>
-                  {savingsRate(report.current) ?? 'N/A'}
+                  {savingsRate(report.current, language) ?? t('N/A')}
                 </td>
-                <td className={cellClass}>{report.current.count}</td>
+                <td className={cellClass}>{number(report.current.count)}</td>
               </tr>
             </tfoot>
           </table>
         </div>
       ) : (
         <p className="py-5 text-sm text-muted-foreground">
-          No report rows for the selected period.
+          {t('No report rows for the selected period.')}
         </p>
       )}
     </Card>
@@ -247,6 +268,7 @@ export function CategoryBreakdown({
   report: ReportSnapshot
   kind: TransactionKind
 }) {
+  const { t, money, language, count } = useLocale()
   const categories = report.categories.filter(
     (category) => category.kind === kind,
   )
@@ -257,16 +279,20 @@ export function CategoryBreakdown({
     <Card className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold">
-          {kind === 'expense' ? 'Expenses' : 'Income'} by category
+          {t(
+            kind === 'expense' ? 'Expenses by category' : 'Income by category',
+          )}
         </h2>
         <span className="break-all text-sm font-semibold tabular-nums">
-          {formatMoney(total.toString(), report.currency)}
+          {money(total.toString(), report.currency)}
         </span>
       </div>
       {categories.length ? (
         <ul className="space-y-4">
           {categories.map((category) => {
             const percentage =
+              formatPercent(BigInt(category.amount), total, language) ?? '0.00%'
+            const barWidth =
               formatPercent(BigInt(category.amount), total) ?? '0.00%'
             return (
               <li key={category.id} className="space-y-1.5">
@@ -276,17 +302,20 @@ export function CategoryBreakdown({
                       {category.name}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {category.count}{' '}
-                      {category.count === 1 ? 'transaction' : 'transactions'}
+                      {count(category.count)}
                     </p>
                   </div>
                   <div className="ml-auto text-right">
                     <p className="break-all text-sm font-semibold tabular-nums">
-                      {formatMoney(category.amount, report.currency)}
+                      {money(category.amount, report.currency)}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {percentage} of{' '}
-                      {kind === 'expense' ? 'expenses' : 'income'}
+                      {t(
+                        kind === 'expense'
+                          ? '{percentage} of expenses'
+                          : '{percentage} of income',
+                        { percentage },
+                      )}
                     </p>
                   </div>
                 </div>
@@ -296,7 +325,7 @@ export function CategoryBreakdown({
                 >
                   <div
                     className={`h-full rounded-full ${kind === 'expense' ? 'bg-destructive' : 'bg-primary'}`}
-                    style={{ width: percentage }}
+                    style={{ width: barWidth }}
                   />
                 </div>
               </li>
@@ -305,7 +334,11 @@ export function CategoryBreakdown({
         </ul>
       ) : (
         <p className="py-6 text-sm text-muted-foreground">
-          No {kind} categories with recorded activity.
+          {t(
+            kind === 'expense'
+              ? 'No expense categories with recorded activity.'
+              : 'No income categories with recorded activity.',
+          )}
         </p>
       )}
     </Card>

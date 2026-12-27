@@ -19,10 +19,10 @@ enable_confirmations = true
 secure_password_change = true
 
 [auth.email.template.invite]
-subject = "Your Personal Finance invitation"
+subject = "Your Personal Finance invitation / Tu invitación a Finanzas personales"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.recovery]
-subject = "Reset your Personal Finance password"
+subject = "Reset your password / Restablece tu contraseña"
 content_path = "./supabase/templates/recovery.html"
 

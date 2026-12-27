@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import { Link, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/layout/app-shell'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
@@ -13,6 +14,7 @@ import { ConfirmPage } from '@/features/auth/confirm-page'
 import { UpdatePasswordPage } from '@/features/auth/update-password-page'
 
 export function AppRoutes() {
+  const { t } = useLocale()
   return (
     <Routes>
       <Route element={<ProtectedRoute />}>
@@ -35,9 +37,11 @@ export function AppRoutes() {
         path="*"
         element={
           <main className="p-8">
-            <h1 className="mb-4 text-2xl font-semibold">Page not found</h1>
+            <h1 className="mb-4 text-2xl font-semibold">
+              {t('Page not found')}
+            </h1>
             <Link to="/" className="text-primary underline">
-              Return to dashboard
+              {t('Return to dashboard')}
             </Link>
           </main>
         }

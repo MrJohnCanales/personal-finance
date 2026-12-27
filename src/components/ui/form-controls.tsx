@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import {
   cloneElement,
   useId,
@@ -45,6 +46,7 @@ export function Field({
   }>
 }) {
   const errorId = useId()
+  const { validation } = useLocale()
   return (
     <div className="min-w-0 space-y-1.5 text-sm font-medium">
       <label className="block space-y-1.5">
@@ -60,7 +62,7 @@ export function Field({
           role="alert"
           className="block text-xs text-destructive"
         >
-          {error}
+          {validation(error)}
         </span>
       )}
     </div>
@@ -74,13 +76,14 @@ export function ErrorNotice({
   message: string
   retry?: () => void
 }) {
+  const { t, error } = useLocale()
   return (
     <div
       role="alert"
       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 p-3 text-sm text-destructive"
     >
-      {message}
-      {retry && <Button onClick={retry}>Retry</Button>}
+      {error(message)}
+      {retry && <Button onClick={retry}>{t('Retry')}</Button>}
     </div>
   )
 }

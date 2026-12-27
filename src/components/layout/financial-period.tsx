@@ -1,9 +1,11 @@
+import { useLocale } from '@/app/locale-context'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CalendarDays } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button, Field, inputClass } from '@/components/ui/form-controls'
+import type { Message } from '@/lib/i18n'
 import {
   customRangeSchema,
   presetRange,
@@ -12,7 +14,7 @@ import {
   type Period,
 } from '@/lib/financial-period'
 
-const options: { value: Period; label: string }[] = [
+const options: { value: Period; label: Message }[] = [
   { value: 'this-month', label: 'This month' },
   { value: 'last-month', label: 'Last month' },
   { value: 'this-year', label: 'This year' },
@@ -28,9 +30,10 @@ export function FinancialPeriod({
 }: {
   range: DateRange
   onChange: (range: DateRange, period: Period) => void
-  label?: string
+  label?: Message
   ariaLabel: string
 }) {
+  const { t, date } = useLocale()
   const [period, setPeriod] = useState<Period>('this-month')
   const {
     register,
@@ -49,9 +52,14 @@ export function FinancialPeriod({
             <CalendarDays size={20} aria-hidden="true" />
           </span>
           <div>
-            <h2 className="font-semibold">{label}</h2>
+            <h2 className="font-semibold">{t(label)}</h2>
             <p className="text-xs text-muted-foreground">
-              {range.from ?? 'All recorded dates'} to {range.to}
+              {range.from
+                ? t('{from} to {to}', {
+                    from: date(range.from),
+                    to: date(range.to),
+                  })
+                : t('Through {to}', { to: date(range.to) })}
             </p>
           </div>
         </div>
@@ -75,7 +83,7 @@ export function FinancialPeriod({
           >
             {options.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label}
+                {t(option.label)}
               </option>
             ))}
           </select>
@@ -87,14 +95,14 @@ export function FinancialPeriod({
           onSubmit={handleSubmit((dates) => onChange(dates, 'custom'))}
           noValidate
         >
-          <Field label="From date" error={errors.from?.message}>
+          <Field label={t('From date')} error={errors.from?.message}>
             <input type="date" className={inputClass} {...register('from')} />
           </Field>
-          <Field label="To date" error={errors.to?.message}>
+          <Field label={t('To date')} error={errors.to?.message}>
             <input type="date" className={inputClass} {...register('to')} />
           </Field>
           <Button type="submit" variant="primary">
-            Apply dates
+            {t('Apply dates')}
           </Button>
         </form>
       )}

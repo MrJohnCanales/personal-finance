@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from '@supabase/supabase-js'
 import { AuthContext } from '@/features/auth/auth-context'
+import { LocaleProvider } from '@/app/locale-provider'
 import { TransactionsPage } from '@/features/transactions/transactions-page'
 import { CategoriesPage } from '@/features/categories/categories-page'
 import {
@@ -76,7 +77,7 @@ function show(page: React.ReactNode, entry = '/') {
         <AuthContext.Provider
           value={{ session, configured: true, loading: false }}
         >
-          {page}
+          <LocaleProvider>{page}</LocaleProvider>
         </AuthContext.Provider>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -94,6 +95,37 @@ beforeEach(() => {
 })
 
 describe('Transaction management', () => {
+  it('accepts a Spanish decimal amount and preserves user-entered text', async () => {
+    localStorage.setItem('personal-finance-language', 'es')
+    const user = userEvent.setup()
+    show(<TransactionsPage />)
+    expect(await screen.findByText('Market')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Nueva transacción' }))
+    const form = screen.getByRole('heading', {
+      name: 'Nueva transacción',
+    }).parentElement!
+    const fields = within(form)
+    await user.selectOptions(fields.getByLabelText('Categoría'), expense.id)
+    await user.type(fields.getByLabelText('Monto'), '13,25')
+    await user.type(
+      fields.getByLabelText('Descripción (opcional)'),
+      'Mercado local',
+    )
+    await user.click(
+      fields.getByRole('button', { name: 'Guardar transacción' }),
+    )
+    await waitFor(() =>
+      expect(api.saveTransaction).toHaveBeenCalledWith(
+        owner,
+        expect.objectContaining({
+          amount: '13.25',
+          description: 'Mercado local',
+          category_id: expense.id,
+        }),
+        undefined,
+      ),
+    )
+  })
   it('opens the transaction form from the dashboard shortcut', async () => {
     const user = userEvent.setup()
     show(<TransactionsPage />, '/transactions?new=1')

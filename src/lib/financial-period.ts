@@ -7,6 +7,7 @@ import {
   subMonths,
 } from 'date-fns'
 import { z } from 'zod'
+import { locales, type Language } from './i18n'
 
 export function localToday(): string {
   const date = new Date()
@@ -60,8 +61,9 @@ export function chartDate(date: string) {
 export function chartLabel(
   date: number,
   granularity: 'day' | 'month' | 'year',
+  language: Language = 'en',
 ) {
-  return new Intl.DateTimeFormat('en', {
+  return new Intl.DateTimeFormat(locales[language], {
     timeZone: 'UTC',
     ...(granularity === 'day'
       ? { month: 'short', day: 'numeric' }
@@ -69,4 +71,11 @@ export function chartLabel(
         ? { month: 'short', year: 'numeric' }
         : { year: 'numeric' }),
   }).format(date)
+}
+
+export function formatCalendarDate(date: string, language: Language = 'en') {
+  return new Intl.DateTimeFormat(locales[language], {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(chartDate(date))
 }

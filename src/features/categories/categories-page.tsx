@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
@@ -36,6 +37,7 @@ function CategoryForm({
   category?: Category
   onClose: () => void
 }) {
+  const { t } = useLocale()
   const queryClient = useQueryClient()
   const {
     register,
@@ -62,7 +64,7 @@ function CategoryForm({
   return (
     <Card className="space-y-4">
       <h2 className="text-lg font-semibold">
-        {category ? 'Edit category' : 'New category'}
+        {category ? t('Edit category') : t('New category')}
       </h2>
       <form
         className="space-y-4"
@@ -73,7 +75,7 @@ function CategoryForm({
           disabled={save.isPending}
           className="grid gap-4 sm:grid-cols-2"
         >
-          <Field label="Category name" error={errors.name?.message}>
+          <Field label={t('Category name')} error={errors.name?.message}>
             <input
               {...register('name')}
               className={inputClass}
@@ -82,20 +84,20 @@ function CategoryForm({
               aria-invalid={Boolean(errors.name)}
             />
           </Field>
-          <Field label="Type" error={errors.kind?.message}>
+          <Field label={t('Type')} error={errors.kind?.message}>
             <select {...register('kind')} className={inputClass}>
-              <option value="expense">Expense</option>
-              <option value="income">Income</option>
+              <option value="expense">{t('Expense')}</option>
+              <option value="income">{t('Income')}</option>
             </select>
           </Field>
         </fieldset>
         {save.isError && <ErrorNotice message={save.error.message} />}
         <div className="flex flex-wrap justify-end gap-2">
           <Button onClick={onClose} disabled={save.isPending}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button variant="primary" type="submit" disabled={save.isPending}>
-            {save.isPending ? 'Saving...' : 'Save category'}
+            {save.isPending ? t('Saving...') : t('Save category')}
           </Button>
         </div>
       </form>
@@ -104,6 +106,7 @@ function CategoryForm({
 }
 
 function CategoryManager({ owner }: { owner: string }) {
+  const { t, number } = useLocale()
   const queryClient = useQueryClient()
   const categories = useQuery({
     queryKey: categoryKey(owner),
@@ -124,12 +127,12 @@ function CategoryManager({ owner }: { owner: string }) {
         to="/transactions"
         className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary"
       >
-        <ArrowLeft size={18} aria-hidden="true" /> Transactions
+        <ArrowLeft size={18} aria-hidden="true" /> {t('Transactions')}
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageHeading
-          title="Categories"
-          description="Organize your income and expenses."
+          title={t('Categories')}
+          description={t('Organize your income and expenses.')}
         />
         <Button
           variant="primary"
@@ -139,7 +142,7 @@ function CategoryManager({ owner }: { owner: string }) {
           }}
           disabled={editing !== null || deleting !== null}
         >
-          <Plus size={18} aria-hidden="true" /> New category
+          <Plus size={18} aria-hidden="true" /> {t('New category')}
         </Button>
       </div>
       {editing && (
@@ -152,10 +155,12 @@ function CategoryManager({ owner }: { owner: string }) {
       )}
       {deleting && (
         <Card className="space-y-3 border-destructive/40">
-          <h2 className="font-semibold">Delete category?</h2>
+          <h2 className="font-semibold">{t('Delete category?')}</h2>
           <p className="break-words text-sm text-muted-foreground">
-            Delete “{deleting.name}”? Categories used by transactions cannot be
-            deleted.
+            {t(
+              'Delete “{name}”? Categories used by transactions cannot be deleted.',
+              { name: deleting.name },
+            )}
           </p>
           {remove.isError && <ErrorNotice message={remove.error.message} />}
           <div className="flex flex-wrap gap-2">
@@ -164,20 +169,20 @@ function CategoryManager({ owner }: { owner: string }) {
               disabled={remove.isPending}
               onClick={() => setDeleting(null)}
             >
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button
               disabled={remove.isPending}
               variant="danger"
               onClick={() => remove.mutate(deleting.id)}
             >
-              {remove.isPending ? 'Deleting...' : 'Confirm delete'}
+              {remove.isPending ? t('Deleting...') : t('Confirm delete')}
             </Button>
           </div>
         </Card>
       )}
       {categories.isPending ? (
-        <Card role="status">Loading categories...</Card>
+        <Card role="status">{t('Loading categories...')}</Card>
       ) : categories.isError ? (
         <ErrorNotice
           message={categories.error.message}
@@ -191,10 +196,14 @@ function CategoryManager({ owner }: { owner: string }) {
             )
             return (
               <Card key={kind} className="space-y-3">
-                <h2 className="font-semibold capitalize">
-                  {kind} categories{' '}
+                <h2 className="font-semibold">
+                  {t(
+                    kind === 'income'
+                      ? 'Income categories'
+                      : 'Expense categories',
+                  )}{' '}
                   <span className="text-sm font-normal text-muted-foreground">
-                    ({rows.length})
+                    ({number(rows.length)})
                   </span>
                 </h2>
                 {rows.length ? (
@@ -210,7 +219,9 @@ function CategoryManager({ owner }: { owner: string }) {
                         <div className="flex shrink-0 gap-1">
                           <Button
                             className="px-2"
-                            aria-label={`Edit ${category.name}`}
+                            aria-label={t('Edit {name}', {
+                              name: category.name,
+                            })}
                             disabled={editing !== null || deleting !== null}
                             onClick={() => setEditing(category)}
                           >
@@ -219,7 +230,9 @@ function CategoryManager({ owner }: { owner: string }) {
                           <Button
                             className="px-2"
                             variant="danger"
-                            aria-label={`Delete ${category.name}`}
+                            aria-label={t('Delete {name}', {
+                              name: category.name,
+                            })}
                             disabled={editing !== null || deleting !== null}
                             onClick={() => {
                               remove.reset()
@@ -234,7 +247,11 @@ function CategoryManager({ owner }: { owner: string }) {
                   </ul>
                 ) : (
                   <p className="py-6 text-sm text-muted-foreground">
-                    No {kind} categories yet.
+                    {t(
+                      kind === 'income'
+                        ? 'No income categories yet.'
+                        : 'No expense categories yet.',
+                    )}
                   </p>
                 )}
               </Card>

@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import {
   Bar,
   CartesianGrid,
@@ -9,14 +10,14 @@ import {
   YAxis,
 } from 'recharts'
 import { Card } from '@/components/ui/card'
-import { chartDate, chartLabel } from '@/lib/financial-period'
-import { formatMoney } from '@/lib/money'
+import { chartDate } from '@/lib/financial-period'
 import type { ReportSnapshot } from './report-domain'
 
 type TrendPoint = ReportSnapshot['trend'][number]
 const tickStyle = { fill: 'var(--muted-foreground)', fontSize: 11 }
 
 export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
+  const { t, money, chartLabel, locale } = useLocale()
   // Keep the exact string totals for labels and tooltips. Numeric conversions
   // are exclusively used for the coordinate system of the chart.
   const plot = report.trend.map((point) => ({
@@ -30,11 +31,14 @@ export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
     <Card className="min-w-0 space-y-4">
       <div>
         <h2 className="font-semibold">
-          {report.granularity === 'month' ? 'Monthly' : 'Yearly'} income,
-          expenses and net balance
+          {t(
+            report.granularity === 'month'
+              ? 'Monthly income, expenses and net balance'
+              : 'Yearly income, expenses and net balance',
+          )}
         </h2>
         <p className="text-xs text-muted-foreground">
-          {report.currency} - periods with recorded activity
+          {report.currency} - {t('Periods with recorded activity')}
         </p>
       </div>
       {plot.length ? (
@@ -42,15 +46,15 @@ export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
           <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-2">
               <span className="size-2.5 rounded-sm bg-primary" />
-              Income
+              {t('Income')}
             </span>
             <span className="flex items-center gap-2">
               <span className="size-2.5 rounded-sm bg-destructive" />
-              Expenses
+              {t('Expenses')}
             </span>
             <span className="flex items-center gap-2">
               <span className="h-0.5 w-4 bg-foreground" />
-              Net balance
+              {t('Net balance')}
             </span>
           </div>
           <ResponsiveContainer width="100%" height={300} minWidth={0}>
@@ -75,7 +79,7 @@ export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
               />
               <YAxis
                 tickFormatter={(value) =>
-                  Intl.NumberFormat('en', {
+                  Intl.NumberFormat(locale, {
                     notation: 'compact',
                     maximumFractionDigits: 1,
                   }).format(Number(value) / 100)
@@ -93,18 +97,24 @@ export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
                       <p className="font-semibold">
                         {chartLabel(chartDate(point.date), report.granularity)}
                       </p>
-                      <p>Income {formatMoney(point.income, report.currency)}</p>
                       <p>
-                        Expenses {formatMoney(point.expenses, report.currency)}
+                        {t('Income')} {money(point.income, report.currency)}
                       </p>
-                      <p>Net {formatMoney(point.net, report.currency)}</p>
+                      <p>
+                        {t('Expenses')} {money(point.expenses, report.currency)}
+                      </p>
+                      <p>
+                        {t('Net {amount}', {
+                          amount: money(point.net, report.currency),
+                        })}
+                      </p>
                     </div>
                   )
                 }}
               />
               <Bar
                 dataKey="incomePlot"
-                name="Income"
+                name={t('Income')}
                 fill="var(--primary)"
                 radius={[4, 4, 0, 0]}
                 maxBarSize={28}
@@ -112,7 +122,7 @@ export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
               />
               <Bar
                 dataKey="expensePlot"
-                name="Expenses"
+                name={t('Expenses')}
                 fill="var(--destructive)"
                 radius={[4, 4, 0, 0]}
                 maxBarSize={28}
@@ -120,7 +130,7 @@ export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
               />
               <Line
                 dataKey="netPlot"
-                name="Net balance"
+                name={t('Net balance')}
                 type="linear"
                 stroke="var(--foreground)"
                 strokeWidth={2.5}
@@ -132,7 +142,7 @@ export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
         </>
       ) : (
         <div className="grid min-h-52 place-items-center rounded-lg bg-muted/40 p-5 text-center text-sm text-muted-foreground">
-          No recorded activity in the selected period.
+          {t('No recorded activity in the selected period.')}
         </div>
       )}
     </Card>
