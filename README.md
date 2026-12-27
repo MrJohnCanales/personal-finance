@@ -1,6 +1,6 @@
 # Personal Finance
 
-A private, mobile-first personal finance application for NIO and USD. Milestone 3 adds transaction and category management to the existing database and invitation-only authentication.
+A private, mobile-first personal finance application for NIO and USD. Milestone 4 adds a live financial dashboard to transaction and category management and invitation-only authentication.
 
 ## Getting started
 
@@ -25,6 +25,8 @@ supabase status
 
 Set the local API URL and publishable (or legacy anon) key in .env.local. The versioned configuration enables authentication and the email provider with `auth.enabled = true` and `auth.email.enabled = true`. It disables public registration and anonymous sign-in with `auth.enable_signup = false` and `auth.enable_anonymous_sign_ins = false`. The initial migration creates profiles, categories and transactions. Use Studio's Authentication page to invite two dedicated local test accounts. View the invitation and recovery emails in the local mail capture UI listed by supabase status. Check migration history with `npx supabase migration list` while the local stack is running.
 
+Apply pending migrations to the running local database using `npx supabase migration up` (local by default). Migration `202612270002` adds the dashboard aggregation function and preserves existing records.
+
 ### Hosted Supabase configuration
 
 Before applying migrations or creating accounts, configure Authentication:
@@ -39,19 +41,21 @@ The templates use Site URL for the link origin, so configure it for the environm
 
 ## Commands
 
-| Command                   | Purpose                                                          |
-| ------------------------- | ---------------------------------------------------------------- |
-| npm run dev               | Development server                                               |
-| npm run lint              | ESLint                                                           |
-| npm run format            | Format files with Prettier                                       |
-| npm run format:check      | Verify formatting                                                |
-| npm run typecheck         | TypeScript project checks                                        |
-| npm test                  | Run Vitest tests                                                 |
-| npm run test:watch        | Watch tests                                                      |
-| npm run test:rls          | Test Data API isolation against local Supabase                   |
-| npm run test:transactions | Test transaction and category data access against local Supabase |
-| npm run build             | Production build in dist                                         |
-| npm run preview           | Preview production build locally                                 |
+| Command                   | Purpose                                                               |
+| ------------------------- | --------------------------------------------------------------------- |
+| npm run dev               | Development server                                                    |
+| npm run lint              | ESLint                                                                |
+| npm run format            | Format files with Prettier                                            |
+| npm run format:check      | Verify formatting                                                     |
+| npm run typecheck         | TypeScript project checks                                             |
+| npm test                  | Run Vitest tests                                                      |
+| npm run test:watch        | Watch tests                                                           |
+| npm run test:rls          | Test Data API isolation against local Supabase                        |
+| npm run test:transactions | Test transaction and category data access against local Supabase      |
+| npm run test:dashboard    | Test exact dashboard aggregates and RPC access against local Supabase |
+| npm run seed:demo         | Add labeled, repeatable demo records to both local test accounts      |
+| npm run build             | Production build in dist                                              |
+| npm run preview           | Preview production build locally                                      |
 
 ### Cross-account verification
 
@@ -76,7 +80,7 @@ The application unit tests cover protected routing, sign-in, session restoration
 - React Router handles browser navigation, and TanStack Query provides server state. Auth identity changes clear its cache, including on logout. Future Cloudflare Pages deployment must preserve SPA route fallback.
 - shadcn/ui is manually initialized through components.json, CSS tokens, aliases and the class utility. Add components only as needed.
 
-Dashboard totals, reporting and PWA installation are reserved for later milestones.
+Detailed reporting and PWA installation are reserved for later milestones.
 
 ## Transactions and categories
 
@@ -88,7 +92,25 @@ Transaction history uses server-side filtering, case-insensitive literal descrip
 
 The existing migration supports these features; no new database schema is needed. Run `npm run test:transactions` with the same disposable local accounts configured for RLS tests. This exercises the application's data functions against the public API, including CRUD, exact amount round trips, literal search, filtering, pagination, category constraints and cross-account isolation. Synthetic records are removed after the test.
 
-Milestone 3 local verification passed both live API suites, 31 unit and component tests, ESLint, formatting, TypeScript and the production build. Vite reports a non-blocking bundle size warning. Browser checks remain for the signed-in category and transaction workflow, mobile and desktop layouts, keyboard navigation and light and dark appearance. Dashboard and reports remain placeholders until their respective milestones.
+Milestone 3 local verification passed both live API suites, 31 unit and component tests, ESLint, formatting, TypeScript and the production build. Vite reported a non-blocking bundle size warning. Browser checks remain for the signed-in category and transaction workflow, mobile and desktop layouts, keyboard navigation and light and dark appearance.
+
+## Dashboard
+
+The home page displays separate NIO and USD balances, income and expenses, with this-month, last-month, this-year, all-time and inclusive custom date filters. The current month, current year and all-time presets end on the local calendar date. Available balance is the net of all recorded transactions through the end date, including activity before a selected period. Income, expenses, category totals and the five most recent transactions reflect the selected period.
+
+The dashboard's read-only `dashboard_snapshot` PostgreSQL function aggregates records using exact numeric arithmetic and returns monetary values as strings. It runs with the caller's privileges, verifies that the requested owner matches the authenticated user, and is executable only by authenticated users. The existing RLS policies continue to protect underlying tables. Query keys share the transaction prefix so transaction mutations and category renames invalidate the dashboard.
+
+The charts show income versus expenses, cumulative balance and expenses by category for the selected currency. The time series groups activity by day, month or year according to the period. Chart coordinates are visual approximations; monetary labels, tooltips and the accessible chart data table use the exact totals. The New transaction shortcut opens the existing entry form.
+
+### Local demo data
+
+With both disposable test accounts configured in `.env.test.local`, run `npm run seed:demo`. It authenticates through the local public API and inserts labeled `Demo - ` categories and transactions spanning the current month and five preceding months. The sample data includes NIO salary, USD freelance earnings, housing, groceries, transport, utilities, shopping and other expenses. IDs are deterministic for each account and monthly transaction template, so rerunning the command adds missing records without overwriting existing edits. The command does not change passwords or profiles, reset the database, or target hosted projects.
+
+### Dashboard verification
+
+Run `npm run test:dashboard` against the migrated local stack. It checks exact totals beyond the JavaScript safe-integer range, opening and closing balances, date boundaries, separate currencies, category totals, timeline and recent rows, and unauthenticated and cross-account RPC rejection. The temporary verification records are removed, leaving seeded demo records intact.
+
+Milestone 4 verification passed all three live API suites, 40 unit and component tests, ESLint, formatting, TypeScript and the production build. Both versioned migrations are applied locally. The demo seed created 13 categories and 108 transactions in each disposable account; a repeat run added zero duplicates. An isolated headless Chrome check verified sign-in, seeded chart rendering, currency selection, 375px and 1440px layouts without horizontal overflow, dark appearance, quick transaction entry and logout. The production build retains a non-blocking main-chunk size warning. Interactive keyboard and physical-device checks remain manual.
 
 ## Security and financial data
 

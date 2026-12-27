@@ -14,8 +14,8 @@
 
 1. Foundation (completed).
 2. Database and authentication (completed).
-3. Transactions and categories (current).
-4. Dashboard.
+3. Transactions and categories (completed).
+4. Dashboard (current).
 5. Reports.
 6. Additional financial features (only upon explicit request).
 7. PWA integration.

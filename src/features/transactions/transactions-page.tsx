@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Plus,
@@ -35,7 +35,10 @@ function TransactionManager({ owner }: { owner: string }) {
   const queryClient = useQueryClient()
   const [filters, setFilters] = useState<Filters>({ ...defaultFilters })
   const [page, setPage] = useState(0)
-  const [editing, setEditing] = useState<Transaction | 'new' | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [editing, setEditing] = useState<Transaction | 'new' | null>(() =>
+    searchParams.get('new') === '1' ? 'new' : null,
+  )
   const [deleting, setDeleting] = useState<Transaction | null>(null)
   const categories = useQuery({
     queryKey: categoryKey(owner),
@@ -112,7 +115,14 @@ function TransactionManager({ owner }: { owner: string }) {
           owner={owner}
           categories={categories.data}
           transaction={editing === 'new' ? undefined : editing}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null)
+            if (searchParams.has('new')) {
+              const next = new URLSearchParams(searchParams)
+              next.delete('new')
+              setSearchParams(next, { replace: true })
+            }
+          }}
         />
       )}
       {deleting && (

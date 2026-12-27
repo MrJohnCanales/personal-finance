@@ -52,7 +52,7 @@ const transaction: Transaction = {
   created_at: '2026-12-01T00:00:00Z',
 }
 
-function show(page: React.ReactNode) {
+function show(page: React.ReactNode, entry = '/') {
   const session: Session = {
     access_token: 'test',
     refresh_token: 'test',
@@ -67,7 +67,7 @@ function show(page: React.ReactNode) {
     },
   }
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <QueryClientProvider
         client={
           new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -94,6 +94,17 @@ beforeEach(() => {
 })
 
 describe('Transaction management', () => {
+  it('opens the transaction form from the dashboard shortcut', async () => {
+    const user = userEvent.setup()
+    show(<TransactionsPage />, '/transactions?new=1')
+    expect(
+      await screen.findByRole('heading', { name: 'New transaction' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(
+      screen.queryByRole('heading', { name: 'New transaction' }),
+    ).not.toBeInTheDocument()
+  })
   it('creates a transaction with a matching category and exact decimal input', async () => {
     const user = userEvent.setup()
     show(<TransactionsPage />)
