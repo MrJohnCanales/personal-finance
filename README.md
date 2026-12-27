@@ -1,6 +1,6 @@
 # Personal Finance
 
-A private, mobile-first personal finance application for NIO and USD. Milestone 2 adds the database schema and invitation-only authentication.
+A private, mobile-first personal finance application for NIO and USD. Milestone 3 adds transaction and category management to the existing database and invitation-only authentication.
 
 ## Getting started
 
@@ -39,18 +39,19 @@ The templates use Site URL for the link origin, so configure it for the environm
 
 ## Commands
 
-| Command              | Purpose                                        |
-| -------------------- | ---------------------------------------------- |
-| npm run dev          | Development server                             |
-| npm run lint         | ESLint                                         |
-| npm run format       | Format files with Prettier                     |
-| npm run format:check | Verify formatting                              |
-| npm run typecheck    | TypeScript project checks                      |
-| npm test             | Run Vitest tests                               |
-| npm run test:watch   | Watch tests                                    |
-| npm run test:rls     | Test Data API isolation against local Supabase |
-| npm run build        | Production build in dist                       |
-| npm run preview      | Preview production build locally               |
+| Command                   | Purpose                                                          |
+| ------------------------- | ---------------------------------------------------------------- |
+| npm run dev               | Development server                                               |
+| npm run lint              | ESLint                                                           |
+| npm run format            | Format files with Prettier                                       |
+| npm run format:check      | Verify formatting                                                |
+| npm run typecheck         | TypeScript project checks                                        |
+| npm test                  | Run Vitest tests                                                 |
+| npm run test:watch        | Watch tests                                                      |
+| npm run test:rls          | Test Data API isolation against local Supabase                   |
+| npm run test:transactions | Test transaction and category data access against local Supabase |
+| npm run build             | Production build in dist                                         |
+| npm run preview           | Preview production build locally                                 |
 
 ### Cross-account verification
 
@@ -75,7 +76,19 @@ The application unit tests cover protected routing, sign-in, session restoration
 - React Router handles browser navigation, and TanStack Query provides server state. Auth identity changes clear its cache, including on logout. Future Cloudflare Pages deployment must preserve SPA route fallback.
 - shadcn/ui is manually initialized through components.json, CSS tokens, aliases and the class utility. Add components only as needed.
 
-Transaction and category management, reporting and PWA installation are reserved for later milestones.
+Dashboard totals, reporting and PWA installation are reserved for later milestones.
+
+## Transactions and categories
+
+Open Transactions and select Categories to create income and expense categories. Category names are unique per account and type, ignoring case and surrounding spaces. Categories can be renamed, and categories without related transactions can be deleted. The database rejects deletion or type changes that would break existing transaction relationships.
+
+Create or edit a transaction by selecting its type, matching category, positive amount, currency and calendar date. A description is optional. Amount entry accepts a decimal point with up to two decimal places. The application converts the text to integer minor units using BigInt and sends a safe integer to Supabase. Display formatting also preserves exact cents. NIO and USD remain separate.
+
+Transaction history uses server-side filtering, case-insensitive literal description search, stable ordering and pages of 20 rows. Apply filters for dates, category, currency and type. Amount sorting groups currencies before sorting amounts within each currency. Query keys include the authenticated owner; writes and reads are owner-scoped as an additional application safeguard alongside RLS. Mutations invalidate relevant cached queries.
+
+The existing migration supports these features; no new database schema is needed. Run `npm run test:transactions` with the same disposable local accounts configured for RLS tests. This exercises the application's data functions against the public API, including CRUD, exact amount round trips, literal search, filtering, pagination, category constraints and cross-account isolation. Synthetic records are removed after the test.
+
+Milestone 3 local verification passed both live API suites, 31 unit and component tests, ESLint, formatting, TypeScript and the production build. Vite reports a non-blocking bundle size warning. Browser checks remain for the signed-in category and transaction workflow, mobile and desktop layouts, keyboard navigation and light and dark appearance. Dashboard and reports remain placeholders until their respective milestones.
 
 ## Security and financial data
 

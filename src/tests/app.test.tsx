@@ -38,6 +38,17 @@ vi.mock('@/lib/supabase', () => ({
   },
 }))
 
+vi.mock('@/features/transactions/transaction-data', () => ({
+  categoryKey: (owner: string) => ['categories', owner],
+  transactionKey: (owner: string) => ['transactions', owner],
+  listCategories: async () => [],
+  listTransactions: async () => ({ rows: [], count: 0 }),
+  saveCategory: vi.fn(),
+  deleteCategory: vi.fn(),
+  saveTransaction: vi.fn(),
+  deleteTransaction: vi.fn(),
+}))
+
 const session = {
   access_token: 'test-token',
   refresh_token: 'test-refresh',

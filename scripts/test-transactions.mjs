@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { createServer } from 'vite'
+
+const {
+  VITE_SUPABASE_URL: url,
+  VITE_SUPABASE_PUBLISHABLE_KEY: key,
+  TEST_USER_A_EMAIL,
+  TEST_USER_A_PASSWORD,
+  TEST_USER_B_EMAIL,
+  TEST_USER_B_PASSWORD,
+} = process.env
+
+assert.ok(
+  url &&
+    key &&
+    TEST_USER_A_EMAIL &&
+    TEST_USER_A_PASSWORD &&
+    TEST_USER_B_EMAIL &&
+    TEST_USER_B_PASSWORD,
+  'Configure two dedicated local test accounts in .env.test.local.',
+)
+assert.ok(
+  ['localhost', '127.0.0.1'].includes(new URL(url).hostname),
+  'Transaction tests are restricted to local Supabase.',
+)
+
+const server = await createServer({
+  server: { middlewareMode: true, watch: null },
+  appType: 'custom',
+})
+const marker = 'M3 test ' + randomUUID()
+const signal = new AbortController().signal
+let client
+let owner
+let categoryId
+
+async function signIn(email, password) {
+  const result = await client.auth.signInWithPassword({ email, password })
+  assert.ok(!result.error && result.data.user, 'Local authentication failed.')
+  return result.data.user.id
+}
+
+try {
+  const domain = await server.ssrLoadModule(
+    '/src/features/transactions/transaction-domain.ts',
+  )
+  const data = await server.ssrLoadModule(
+    '/src/features/transactions/transaction-data.ts',
+  )
+  const module = await server.ssrLoadModule('/src/lib/supabase.ts')
+  client = module.supabase
+  assert.ok(client, 'Use a valid local URL and public API key.')
+
+  owner = await signIn(TEST_USER_A_EMAIL, TEST_USER_A_PASSWORD)
+  categoryId = await data.saveCategory(owner, { name: marker, kind: 'expense' })
+  await data.saveCategory(
+    owner,
+    { name: marker + ' renamed', kind: 'expense' },
+    categoryId,
+  )
+  assert.ok(
+    (await data.listCategories(owner, signal)).some(
+      (category) =>
+        category.id === categoryId && category.name === marker + ' renamed',
+    ),
+    'Category rename failed.',
+  )
+
+  const base = {
+    kind: 'expense',
+    category_id: categoryId,
+    amount: '1.01',
+    currency: 'NIO',
+    description: marker + ' literal [a]*%',
+    transaction_date: '2026-12-15',
+  }
+  for (let index = 0; index < 22; index++) {
+    await data.saveTransaction(owner, {
+      ...base,
+      amount: index === 0 ? '90071992547409.91' : String(index) + '.01',
+      currency: index % 2 ? 'USD' : 'NIO',
+    })
+  }
+  const filters = {
+    ...domain.defaultFilters,
+    search: base.description,
+    category: categoryId,
+    kind: 'expense',
+    from: '2026-12-01',
+    to: '2026-12-31',
+    sort: 'highest',
+  }
+  const first = await data.listTransactions(owner, filters, 0, signal)
+  const second = await data.listTransactions(owner, filters, 1, signal)
+  assert.equal(first.count, 22, 'Filtered count')
+  assert.equal(first.rows.length, 20, 'First page')
+  assert.equal(second.rows.length, 2, 'Second page')
+  assert.equal(
+    new Set([...first.rows, ...second.rows].map((row) => row.id)).size,
+    22,
+    'Stable pagination',
+  )
+  assert.equal(
+    first.rows[0].amount_minor,
+    Number.MAX_SAFE_INTEGER,
+    'Exact maximum amount round trip',
+  )
+  const usd = await data.listTransactions(
+    owner,
+    { ...filters, currency: 'USD' },
+    0,
+    signal,
+  )
+  assert.equal(usd.count, 11, 'USD filter')
+  assert.ok(
+    usd.rows.every((row) => row.currency === 'USD'),
+    'Currency isolation',
+  )
+  await assert.rejects(
+    data.deleteCategory(owner, categoryId),
+    /category is in use/,
+  )
+  await assert.rejects(
+    data.saveCategory(
+      owner,
+      { name: marker + ' renamed', kind: 'income' },
+      categoryId,
+    ),
+    /category is in use/,
+  )
+
+  const transactionId = first.rows[0].id
+  await data.saveTransaction(
+    owner,
+    {
+      ...base,
+      amount: '25.19',
+      currency: 'USD',
+      description: marker + ' edited',
+      transaction_date: '2026-12-16',
+    },
+    transactionId,
+  )
+  const edited = await data.listTransactions(
+    owner,
+    { ...domain.defaultFilters, search: marker + ' edited' },
+    0,
+    signal,
+  )
+  assert.equal(edited.rows[0]?.amount_minor, 2519, 'Edited amount')
+  await data.deleteTransaction(owner, transactionId)
+  const afterDelete = await data.listTransactions(
+    owner,
+    { ...domain.defaultFilters, search: marker + ' edited' },
+    0,
+    signal,
+  )
+  assert.equal(afterDelete.count, 0, 'Deleted transaction')
+  console.log(
+    'Live transaction and category CRUD, literal search, filters, pagination and exact amount checks passed.',
+  )
+
+  await client.auth.signOut({ scope: 'local' })
+  const other = await signIn(TEST_USER_B_EMAIL, TEST_USER_B_PASSWORD)
+  assert.notEqual(owner, other, 'Use different accounts.')
+  assert.equal(
+    (await data.listCategories(owner, signal)).length,
+    0,
+    'Cross-owner categories',
+  )
+  assert.equal(
+    (await data.listTransactions(owner, filters, 0, signal)).count,
+    0,
+    'Cross-owner transactions',
+  )
+  await assert.rejects(
+    data.saveCategory(owner, { name: marker, kind: 'expense' }),
+  )
+  await assert.rejects(data.deleteTransaction(owner, second.rows[0].id))
+  console.log('Live feature data access rejects cross-account operations.')
+} finally {
+  try {
+    if (client && owner && categoryId) {
+      await client.auth.signOut({ scope: 'local' })
+      await signIn(TEST_USER_A_EMAIL, TEST_USER_A_PASSWORD)
+      const transactions = await client
+        .from('transactions')
+        .delete()
+        .eq('user_id', owner)
+        .eq('category_id', categoryId)
+      const category = await client
+        .from('categories')
+        .delete()
+        .eq('user_id', owner)
+        .eq('id', categoryId)
+      assert.ok(
+        !transactions.error && !category.error,
+        'Synthetic record cleanup failed.',
+      )
+      console.log('Synthetic records removed.')
+    }
+  } finally {
+    await client?.auth.signOut({ scope: 'local' })
+    await client?.auth.stopAutoRefresh()
+    await server.close()
+  }
+}
