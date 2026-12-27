@@ -49,6 +49,29 @@ vi.mock('@/features/transactions/transaction-data', () => ({
   deleteTransaction: vi.fn(),
 }))
 
+vi.mock('@/features/dashboard/dashboard-data', () => ({
+  dashboardKey: (owner: string, range: unknown) => [
+    'transactions',
+    owner,
+    'dashboard',
+    range,
+  ],
+  loadDashboard: async () => ({
+    summaries: ['NIO', 'USD'].map((currency) => ({
+      currency,
+      income: '0',
+      expenses: '0',
+      balance: '0',
+      opening: '0',
+      count: 0,
+    })),
+    granularity: 'day',
+    timeline: [],
+    categories: [],
+    recent: [],
+  }),
+}))
+
 const session = {
   access_token: 'test-token',
   refresh_token: 'test-refresh',

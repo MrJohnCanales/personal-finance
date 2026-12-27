@@ -1,55 +1,261 @@
-import { ArrowDownLeft, ArrowUpRight, Wallet, ReceiptText } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Wallet,
+  ReceiptText,
+  Plus,
+} from 'lucide-react'
+import { Link } from 'react-router'
 import { Card } from '@/components/ui/card'
 import { PageHeading } from '@/components/layout/page-heading'
-import { Link } from 'react-router'
+import { Button, ErrorNotice } from '@/components/ui/form-controls'
+import { useAuth } from '@/features/auth/auth-context'
+import { currencies } from '@/features/transactions/transaction-domain'
+import type { Currency } from '@/lib/database.types'
+import { dashboardKey, loadDashboard } from './dashboard-data'
+import {
+  formatMoney,
+  presetRange,
+  type DashboardSummary,
+  type DashboardSnapshot,
+  type DateRange,
+} from './dashboard-domain'
+import { DashboardPeriod } from './dashboard-period'
+const DashboardCharts = lazy(() =>
+  import('./dashboard-charts').then((module) => ({
+    default: module.DashboardCharts,
+  })),
+)
 
-export function DashboardPage() {
+function CurrencySummary({
+  summary,
+  to,
+}: {
+  summary: DashboardSummary
+  to: string
+}) {
   return (
-    <>
-      <PageHeading
-        title="Dashboard"
-        description="An overview of your personal finances."
-      />
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          { label: 'Available balance', icon: Wallet },
-          { label: 'Total income', icon: ArrowDownLeft },
-          { label: 'Total expenses', icon: ArrowUpRight },
-        ].map(({ label, icon: Icon }) => (
-          <Card key={label}>
-            <div className="flex items-center justify-between gap-2 text-sm font-medium text-muted-foreground">
-              {label}
-              <Icon size={20} className="text-primary" aria-hidden="true" />
-            </div>
-            <p className="mt-4 text-2xl font-semibold">—</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              No financial data yet
-            </p>
-          </Card>
-        ))}
-      </div>
-      <Card className="mt-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold">Recent transactions</h2>
-          <Link
-            to="/transactions"
-            className="text-sm font-medium text-primary underline-offset-4 hover:underline"
-          >
-            View all
-          </Link>
+    <Card className="min-w-0 space-y-5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="grid size-9 place-items-center rounded-lg bg-muted text-primary">
+            <Wallet size={19} aria-hidden="true" />
+          </span>
+          <h2 className="font-semibold">{summary.currency}</h2>
         </div>
-        <div className="flex flex-col items-center gap-3 py-12 text-center">
+        <span className="text-xs text-muted-foreground">
+          {summary.currency === 'NIO' ? 'Nicaraguan córdoba' : 'US dollar'}
+        </span>
+      </div>
+      <div>
+        <p className="text-sm text-muted-foreground">Available balance</p>
+        <p
+          className={`mt-1 break-all text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl ${BigInt(summary.balance) < 0n ? 'text-destructive' : 'text-foreground'}`}
+        >
+          {formatMoney(summary.balance, summary.currency)}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">As of {to}</p>
+      </div>
+      <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <ArrowDownLeft
+              size={17}
+              aria-hidden="true"
+              className="text-primary"
+            />{' '}
+            Total income
+          </p>
+          <p className="mt-1 break-all font-semibold tabular-nums">
+            {formatMoney(summary.income, summary.currency)}
+          </p>
+        </div>
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <ArrowUpRight
+              size={17}
+              aria-hidden="true"
+              className="text-destructive"
+            />{' '}
+            Total expenses
+          </p>
+          <p className="mt-1 break-all font-semibold tabular-nums">
+            {formatMoney(summary.expenses, summary.currency)}
+          </p>
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {summary.count} {summary.count === 1 ? 'transaction' : 'transactions'}{' '}
+        in the selected period
+      </p>
+    </Card>
+  )
+}
+
+function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
+  return (
+    <Card className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Recent transactions</h2>
+          <p className="text-xs text-muted-foreground">
+            Latest five in the selected period
+          </p>
+        </div>
+        <Link
+          to="/transactions"
+          className="text-sm font-semibold text-primary hover:underline"
+        >
+          View all
+        </Link>
+      </div>
+      {rows.length ? (
+        <ul className="divide-y divide-border">
+          {rows.map((row) => {
+            const income = row.kind === 'income'
+            const Icon = income ? ArrowDownLeft : ArrowUpRight
+            return (
+              <li
+                key={row.id}
+                className="flex flex-wrap items-center gap-3 py-3"
+              >
+                <span
+                  className={`grid size-10 shrink-0 place-items-center rounded-lg bg-muted ${income ? 'text-primary' : 'text-destructive'}`}
+                >
+                  <Icon size={19} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-medium">
+                    {row.description || row.category}
+                  </p>
+                  <p className="break-words text-xs text-muted-foreground">
+                    {row.category} · {row.date}
+                  </p>
+                </div>
+                <p
+                  className={`ml-auto break-all text-right text-sm font-semibold tabular-nums ${income ? 'text-primary' : 'text-foreground'}`}
+                >
+                  {income ? '+' : '−'}
+                  {formatMoney(row.amount, row.currency)}
+                </p>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <div className="flex flex-col items-center gap-2 py-8 text-center">
           <ReceiptText
-            size={32}
+            size={28}
             className="text-muted-foreground"
             aria-hidden="true"
           />
-          <p className="font-medium">No transactions yet</p>
-          <p className="text-sm text-muted-foreground">
-            Your latest activity will appear here.
-          </p>
+          <p className="font-medium">No transactions in this period</p>
+          <Link
+            to="/transactions?new=1"
+            className="text-sm text-primary hover:underline"
+          >
+            Record a transaction
+          </Link>
         </div>
-      </Card>
-    </>
+      )}
+    </Card>
   )
+}
+
+function Dashboard({ owner }: { owner: string }) {
+  const [range, setRange] = useState<DateRange>(() => presetRange('this-month'))
+  const [currency, setCurrency] = useState<Currency>('NIO')
+  const query = useQuery({
+    queryKey: dashboardKey(owner, range),
+    queryFn: ({ signal }) => loadDashboard(owner, range, signal),
+  })
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <PageHeading
+          title="Dashboard"
+          description="An overview of your personal finances."
+        />
+        <Link
+          to="/transactions?new=1"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+        >
+          <Plus size={18} aria-hidden="true" /> New transaction
+        </Link>
+      </div>
+      <DashboardPeriod range={range} onChange={setRange} />
+      {query.isPending ? (
+        <Card
+          role="status"
+          className="py-10 text-center text-sm text-muted-foreground"
+        >
+          Loading your financial overview...
+        </Card>
+      ) : query.isError ? (
+        <ErrorNotice
+          message={query.error.message}
+          retry={() => void query.refetch()}
+        />
+      ) : (
+        <>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {query.data.summaries.map((summary) => (
+              <CurrencySummary
+                key={summary.currency}
+                summary={summary}
+                to={range.to}
+              />
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Balances reflect all recorded activity through the end date. Income
+            and expenses reflect the selected period.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Financial activity</h2>
+            <div
+              role="group"
+              aria-label="Chart currency"
+              className="flex gap-1 rounded-lg border border-border bg-card p-1"
+            >
+              {currencies.map((code) => (
+                <Button
+                  key={code}
+                  className="min-h-10 px-4"
+                  variant={currency === code ? 'primary' : 'secondary'}
+                  aria-pressed={currency === code}
+                  onClick={() => setCurrency(code)}
+                >
+                  {code}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <Suspense
+            fallback={
+              <Card role="status" className="text-sm text-muted-foreground">
+                Loading charts...
+              </Card>
+            }
+          >
+            <DashboardCharts
+              snapshot={query.data}
+              currency={currency}
+              range={range}
+            />
+          </Suspense>
+          <RecentTransactions rows={query.data.recent} />
+        </>
+      )}
+    </div>
+  )
+}
+
+export function DashboardPage() {
+  const { session } = useAuth()
+  return session ? (
+    <Dashboard key={session.user.id} owner={session.user.id} />
+  ) : null
 }

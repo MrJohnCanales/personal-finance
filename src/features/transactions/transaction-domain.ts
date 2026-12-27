@@ -23,12 +23,13 @@ export function parseMinorUnits(value: string): number | null {
     : null
 }
 
-export function decimalAmount(minor: number): string {
-  const amount = BigInt(minor)
-  return `${amount / 100n}.${String(amount % 100n).padStart(2, '0')}`
+export function decimalAmount(minor: number | bigint): string {
+  const signed = BigInt(minor)
+  const amount = signed < 0n ? -signed : signed
+  return `${signed < 0n ? '-' : ''}${amount / 100n}.${String(amount % 100n).padStart(2, '0')}`
 }
 
-export function displayAmount(minor: number): string {
+export function displayAmount(minor: number | bigint): string {
   const [whole, fraction] = decimalAmount(minor).split('.')
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`
 }

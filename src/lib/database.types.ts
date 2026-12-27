@@ -62,7 +62,12 @@ export type Database = {
       }
     }
     Views: Record<never, never>
-    Functions: Record<never, never>
+    Functions: {
+      dashboard_snapshot: {
+        Args: { p_owner: string; p_from: string | null; p_to: string }
+        Returns: unknown
+      }
+    }
     Enums: Record<never, never>
     CompositeTypes: Record<never, never>
   }
