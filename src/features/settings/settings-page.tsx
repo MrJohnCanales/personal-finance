@@ -1,3 +1,4 @@
+import { AccountPanel } from '@/features/auth/account-panel'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { useTheme, type Theme } from '@/app/theme-context'
 import { Card } from '@/components/ui/card'
@@ -44,6 +45,7 @@ export function SettingsPage() {
           </div>
         </fieldset>
       </Card>
+      <AccountPanel />
     </>
   )
 }

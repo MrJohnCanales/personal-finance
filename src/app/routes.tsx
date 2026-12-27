@@ -6,15 +6,28 @@ import { ReportsPage } from '@/features/reports/reports-page'
 import { SettingsPage } from '@/features/settings/settings-page'
 import { LoginPage } from '@/features/auth/login-page'
 
+import { ProtectedRoute } from '@/features/auth/protected-route'
+import { ForgotPasswordPage } from '@/features/auth/forgot-password-page'
+import { ConfirmPage } from '@/features/auth/confirm-page'
+import { UpdatePasswordPage } from '@/features/auth/update-password-page'
+
 export function AppRoutes() {
   return (
     <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="transactions" element={<TransactionsPage />} />
-        <Route path="reports" element={<ReportsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AppShell />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="transactions" element={<TransactionsPage />} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+        </Route>
       </Route>
+      <Route path="forgot-password" element={<ForgotPasswordPage />} />
+
+      <Route path="auth/confirm" element={<ConfirmPage />} />
+
+      <Route path="update-password" element={<UpdatePasswordPage />} />
+
       <Route path="login" element={<LoginPage />} />
       <Route
         path="*"

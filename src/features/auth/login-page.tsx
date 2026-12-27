@@ -1,26 +1,99 @@
-import { Wallet } from 'lucide-react'
-import { Link } from 'react-router'
-import { Card } from '@/components/ui/card'
+import { useState } from 'react'
+import { Link, Navigate } from 'react-router'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import type { z } from 'zod'
+import { supabase } from '@/lib/supabase'
+import { useAuth } from './auth-context'
+import { AuthLayout } from './auth-layout'
+import { authButtonClass, authInputClass } from './auth-styles'
+import { loginSchema } from './auth-schemas'
 
 export function LoginPage() {
+  const { configured, loading, session } = useAuth()
+  const [message, setMessage] = useState('')
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<z.infer<typeof loginSchema>>({
+    resolver: zodResolver(loginSchema),
+  })
+  if (session) return <Navigate to="/" replace />
+
+  const submit = handleSubmit(async (values) => {
+    if (!supabase) return
+    setMessage('')
+    try {
+      const { error } = await supabase.auth.signInWithPassword(values)
+      if (error)
+        setMessage(
+          'Unable to sign in. Check your email and password and try again.',
+        )
+    } catch {
+      setMessage('Unable to sign in. Please try again.')
+    }
+  })
+
   return (
-    <main className="flex min-h-dvh items-center justify-center p-5">
-      <Card className="w-full max-w-sm space-y-5 p-7">
-        <span className="inline-flex rounded-lg bg-primary p-3 text-primary-foreground">
-          <Wallet size={24} aria-hidden="true" />
-        </span>
-        <h1 className="text-2xl font-semibold">Sign in</h1>
-        <p className="text-sm text-muted-foreground">
-          Personal Finance uses private, invitation-only accounts.
-          Authentication will be available in the next milestone.
+    <AuthLayout title="Sign in">
+      <p className="text-sm text-muted-foreground">
+        Access your private, invitation-only account.
+      </p>
+      {!configured && (
+        <p role="alert" className="text-sm text-destructive">
+          Supabase configuration is required before signing in.
         </p>
-        <Link
-          to="/"
-          className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"
+      )}
+      <form className="space-y-4" onSubmit={submit} noValidate>
+        <label className="block space-y-1 text-sm font-medium">
+          Email
+          <input
+            {...register('email')}
+            type="email"
+            autoComplete="email"
+            className={authInputClass}
+            aria-invalid={Boolean(errors.email)}
+          />
+        </label>
+        {errors.email && (
+          <p role="alert" className="text-sm text-destructive">
+            {errors.email.message}
+          </p>
+        )}
+        <label className="block space-y-1 text-sm font-medium">
+          Password
+          <input
+            {...register('password')}
+            type="password"
+            autoComplete="current-password"
+            className={authInputClass}
+            aria-invalid={Boolean(errors.password)}
+          />
+        </label>
+        {errors.password && (
+          <p role="alert" className="text-sm text-destructive">
+            {errors.password.message}
+          </p>
+        )}
+        {message && (
+          <p role="alert" className="text-sm text-destructive">
+            {message}
+          </p>
+        )}
+        <button
+          className={authButtonClass}
+          disabled={!configured || loading || isSubmitting}
         >
-          Return to dashboard
-        </Link>
-      </Card>
-    </main>
+          {isSubmitting ? 'Signing in...' : 'Sign in'}
+        </button>
+      </form>
+      <Link
+        to="/forgot-password"
+        className="block text-center text-sm font-medium text-primary"
+      >
+        Forgot password?
+      </Link>
+    </AuthLayout>
   )
 }
