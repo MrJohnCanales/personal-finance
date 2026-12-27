@@ -1,4 +1,6 @@
 import { useLocale } from '@/app/locale-context'
+import type { Account } from '@/lib/database.types'
+import { AccountOptions } from '@/features/finances/finance-ui'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -24,11 +26,13 @@ import { saveTransaction, transactionKey } from './transaction-data'
 export function TransactionForm({
   owner,
   categories,
+  accounts,
   transaction,
   onClose,
 }: {
   owner: string
   categories: Category[]
+  accounts: Account[]
   transaction?: Transaction
   onClose: () => void
 }) {
@@ -46,6 +50,7 @@ export function TransactionForm({
     defaultValues: {
       kind: transaction?.kind ?? 'expense',
       category_id: transaction?.category_id ?? '',
+      account_id: transaction?.account_id ?? '',
       amount: transaction ? decimalAmount(transaction.amount_minor) : '',
       currency: transaction?.currency ?? 'NIO',
       description: transaction?.description ?? '',
@@ -53,6 +58,7 @@ export function TransactionForm({
     },
   })
   const kind = useWatch({ control, name: 'kind' })
+  const currency = useWatch({ control, name: 'currency' })
   const matching = categories.filter((category) => category.kind === kind)
   const save = useMutation({
     mutationFn: (values: TransactionValues) =>
@@ -71,6 +77,19 @@ export function TransactionForm({
     ) {
       setError('category_id', {
         message: 'Select a category matching the transaction type.',
+      })
+      return
+    }
+    if (
+      values.account_id &&
+      !accounts.some(
+        (account) =>
+          account.id === values.account_id &&
+          account.currency === values.currency,
+      )
+    ) {
+      setError('account_id', {
+        message: 'Select an account in the transaction currency.',
       })
       return
     }
@@ -142,10 +161,27 @@ export function TransactionForm({
             </p>
           </div>
           <Field label={t('Currency')} error={errors.currency?.message}>
-            <select {...register('currency')} className={inputClass}>
+            <select
+              {...register('currency', {
+                onChange: () => setValue('account_id', ''),
+              })}
+              className={inputClass}
+            >
               {currencies.map((currency) => (
                 <option key={currency}>{currency}</option>
               ))}
+            </select>
+          </Field>
+          <Field
+            label={t('Financial account')}
+            error={errors.account_id?.message}
+          >
+            <select {...register('account_id')} className={inputClass}>
+              <AccountOptions
+                accounts={accounts}
+                currency={currency}
+                optional
+              />
             </select>
           </Field>
           <Field label={t('Date')} error={errors.transaction_date?.message}>

@@ -49,6 +49,16 @@ vi.mock('@/features/transactions/transaction-data', () => ({
   deleteTransaction: vi.fn(),
 }))
 
+vi.mock('@/features/finances/finance-data', () => ({
+  financeKey: (owner: string, table: string) => [
+    'transactions',
+    owner,
+    'finance',
+    table,
+  ],
+  listAccounts: async () => [],
+}))
+
 vi.mock('@/features/dashboard/dashboard-data', () => ({
   dashboardKey: (owner: string, range: unknown) => [
     'transactions',

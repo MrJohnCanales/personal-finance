@@ -1,0 +1,379 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useForm, useWatch } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useOutletContext } from 'react-router'
+import { Card } from '@/components/ui/card'
+import { Button, Field, ErrorNotice } from '@/components/ui/form-controls'
+import { inputClass } from '@/components/ui/form-controls'
+import { useLocale } from '@/app/locale-context'
+import type { Account, RecurringTransaction } from '@/lib/database.types'
+import { decimalAmount } from '@/lib/money'
+import { localToday } from '@/lib/financial-period'
+import {
+  categoryKey,
+  listCategories,
+  transactionKey,
+} from '@/features/transactions/transaction-data'
+import type { Category } from '@/features/transactions/transaction-domain'
+import { recurringSchema, type RecurringValues } from './finance-domain'
+import {
+  financeKey,
+  generateRecurring,
+  listAccounts,
+  listFinance,
+  saveRecurring,
+  setRecurringActive,
+} from './finance-data'
+import { useFinanceEditor } from './finance-editor'
+import {
+  AccountOptions,
+  CategoryOptions,
+  CurrencyField,
+  CurrencyOptions,
+  DeleteConfirmation,
+  EmptyRecords,
+  FormCard,
+  LoadingRecords,
+  RecordActions,
+  SectionHeading,
+} from './finance-ui'
+
+function RecurringForm({
+  record,
+  categories,
+  accounts,
+  onSave,
+  onCancel,
+  pending,
+  error,
+}: {
+  record?: RecurringTransaction
+  categories: Category[]
+  accounts: Account[]
+  onSave: (values: RecurringValues) => void
+  onCancel: () => void
+  pending: boolean
+  error?: string
+}) {
+  const { t, language } = useLocale()
+  const {
+    register,
+    control,
+    setValue,
+    setError,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<RecurringValues>({
+    resolver: zodResolver(recurringSchema(language)),
+    defaultValues: {
+      kind: record?.kind ?? 'expense',
+      category_id: record?.category_id ?? '',
+      account_id: record?.account_id ?? '',
+      currency: record?.currency ?? 'NIO',
+      amount: record ? decimalAmount(record.amount_minor) : '',
+      description: record?.description ?? '',
+      frequency: record?.frequency ?? 'monthly',
+      next_due_date: record?.next_due_date ?? localToday(),
+      active: record?.active ?? true,
+    },
+  })
+  const kind = useWatch({ control, name: 'kind' }),
+    currency = useWatch({ control, name: 'currency' })
+  const submit = handleSubmit((values) => {
+    if (
+      !categories.some(
+        (category) =>
+          category.id === values.category_id && category.kind === values.kind,
+      )
+    ) {
+      setError('category_id', {
+        message: 'Select a category matching the transaction type.',
+      })
+      return
+    }
+    if (
+      values.account_id &&
+      !accounts.some(
+        (account) =>
+          account.id === values.account_id &&
+          account.currency === values.currency,
+      )
+    ) {
+      setError('account_id', {
+        message: 'Select an account in the transaction currency.',
+      })
+      return
+    }
+    onSave(values)
+  })
+  return (
+    <FormCard
+      title={
+        record ? 'Edit recurring transaction' : 'New recurring transaction'
+      }
+      onSubmit={submit}
+      onCancel={onCancel}
+      pending={pending}
+      error={error}
+    >
+      <Field label={t('Type')}>
+        <select
+          {...register('kind', { onChange: () => setValue('category_id', '') })}
+          className={inputClass}
+        >
+          <option value="expense">{t('Expense')}</option>
+          <option value="income">{t('Income')}</option>
+        </select>
+      </Field>
+      <Field label={t('Category')} error={errors.category_id?.message}>
+        <select {...register('category_id')} className={inputClass}>
+          <CategoryOptions categories={categories} kind={kind} />
+        </select>
+      </Field>
+      <CurrencyField>
+        <select
+          {...register('currency', {
+            onChange: () => setValue('account_id', ''),
+          })}
+          className={inputClass}
+        >
+          <CurrencyOptions />
+        </select>
+      </CurrencyField>
+      <Field label={t('Financial account')} error={errors.account_id?.message}>
+        <select {...register('account_id')} className={inputClass}>
+          <AccountOptions accounts={accounts} currency={currency} optional />
+        </select>
+      </Field>
+      <Field label={t('Amount')} error={errors.amount?.message}>
+        <input
+          {...register('amount')}
+          inputMode="decimal"
+          className={inputClass}
+        />
+      </Field>
+      <Field label={t('Frequency')}>
+        <select {...register('frequency')} className={inputClass}>
+          <option value="weekly">{t('Weekly')}</option>
+          <option value="monthly">{t('Monthly')}</option>
+        </select>
+      </Field>
+      <Field label={t('Next due date')} error={errors.next_due_date?.message}>
+        <input
+          {...register('next_due_date')}
+          type="date"
+          className={inputClass}
+        />
+      </Field>
+      <Field
+        label={t('Description (optional)')}
+        error={errors.description?.message}
+      >
+        <input
+          {...register('description')}
+          className={inputClass}
+          maxLength={500}
+        />
+      </Field>
+      <label className="flex items-center gap-3 text-sm">
+        <input type="checkbox" {...register('active')} className="size-5" />
+        {t('Active')}
+      </label>
+    </FormCard>
+  )
+}
+
+export function RecurringPage() {
+  const owner = useOutletContext<string>(),
+    { t, money, date, number, kindLabel } = useLocale(),
+    queryClient = useQueryClient()
+  const recurring = useQuery({
+    queryKey: financeKey(owner, 'recurring_transactions'),
+    queryFn: ({ signal }) =>
+      listFinance(owner, 'recurring_transactions', signal),
+  })
+  const categories = useQuery({
+    queryKey: categoryKey(owner),
+    queryFn: ({ signal }) => listCategories(owner, signal),
+  })
+  const accounts = useQuery({
+    queryKey: financeKey(owner, 'accounts'),
+    queryFn: ({ signal }) => listAccounts(owner, signal),
+  })
+  const editor = useFinanceEditor<RecurringTransaction, RecurringValues>(
+    owner,
+    'recurring_transactions',
+    (values, record) => saveRecurring(owner, values, record),
+  )
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: transactionKey(owner) })
+  const generate = useMutation({
+    mutationFn: (id?: string) => generateRecurring(owner, localToday(), id),
+    onSuccess: refresh,
+  })
+  const toggle = useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
+      setRecurringActive(owner, id, active),
+    onSuccess: refresh,
+  })
+  const due =
+    recurring.data?.some(
+      (row) => row.active && row.next_due_date <= localToday(),
+    ) ?? false
+  const busy = !!(
+    editor.editing ||
+    editor.deleting ||
+    generate.isPending ||
+    toggle.isPending
+  )
+  return (
+    <div className="space-y-5">
+      <SectionHeading
+        title="Recurring templates"
+        description="Recurring generation is manual. Monthly schedules preserve their original day when possible."
+        action="New recurring transaction"
+        disabled={busy || !categories.data?.length || !accounts.data}
+        onAdd={editor.add}
+      />
+      <p className="text-sm text-muted-foreground">
+        {t(
+          'Templates with generated transactions can be paused. Delete unused templates only.',
+        )}
+      </p>
+      <Card className="space-y-3">
+        <h2 className="font-semibold">{t('Generate due transactions')}</h2>
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'Generate transactions through today from active templates. Generated transactions appear in transaction history.',
+          )}
+        </p>
+        <Button
+          variant="primary"
+          disabled={!due || busy}
+          onClick={() => generate.mutate(undefined)}
+        >
+          {t(generate.isPending ? 'Generating...' : 'Generate')}
+        </Button>
+        {generate.isSuccess && (
+          <p role="status" className="text-sm text-primary">
+            {t(
+              generate.data.generated === 1
+                ? 'Generated {count} transaction.'
+                : 'Generated {count} transactions.',
+              {
+                count: number(generate.data.generated),
+              },
+            )}{' '}
+            {generate.data.remaining &&
+              t('More transactions are due; run generation again.')}
+          </p>
+        )}
+        {generate.isError && <ErrorNotice message={generate.error.message} />}
+      </Card>
+      {categories.isError && (
+        <ErrorNotice
+          message={categories.error.message}
+          retry={() => void categories.refetch()}
+        />
+      )}
+      {accounts.isError && (
+        <ErrorNotice
+          message={accounts.error.message}
+          retry={() => void accounts.refetch()}
+        />
+      )}
+      {editor.editing && categories.data && accounts.data && (
+        <RecurringForm
+          key={editor.editing === 'new' ? 'new' : editor.editing.id}
+          record={editor.editing === 'new' ? undefined : editor.editing}
+          categories={categories.data}
+          accounts={accounts.data}
+          onSave={editor.mutation.mutate}
+          onCancel={editor.cancel}
+          pending={editor.mutation.isPending}
+          error={editor.mutation.error?.message}
+        />
+      )}
+      {editor.deleting && (
+        <DeleteConfirmation
+          onCancel={editor.cancel}
+          onConfirm={() => editor.removal.mutate(editor.deleting!.id)}
+          pending={editor.removal.isPending}
+          error={editor.removal.error?.message}
+        />
+      )}
+      {toggle.isError && <ErrorNotice message={toggle.error.message} />}
+      {recurring.isPending ? (
+        <LoadingRecords />
+      ) : recurring.isError ? (
+        <ErrorNotice
+          message={recurring.error.message}
+          retry={() => void recurring.refetch()}
+        />
+      ) : !recurring.data.length ? (
+        <EmptyRecords message="No recurring templates yet." />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {[...recurring.data]
+            .sort(
+              (a, b) =>
+                a.next_due_date.localeCompare(b.next_due_date) ||
+                a.id.localeCompare(b.id),
+            )
+            .map((record) => {
+              const category =
+                categories.data?.find((item) => item.id === record.category_id)
+                  ?.name ?? t('Category')
+              const name = record.description || category
+              return (
+                <Card key={record.id} className="space-y-3 min-w-0">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <h3 className="font-semibold break-words">{name}</h3>
+                    <span
+                      className={`rounded-full px-2 py-1 text-xs ${record.active ? 'bg-muted text-primary' : 'bg-muted text-muted-foreground'}`}
+                    >
+                      {t(record.active ? 'Active' : 'Paused')}
+                    </span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {category} · {kindLabel(record.kind)} ·{' '}
+                    {t(record.frequency === 'weekly' ? 'Weekly' : 'Monthly')}
+                  </p>
+                  <p className="text-xl font-semibold break-all">
+                    {money(record.amount_minor, record.currency)}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {t('Next due date')} {date(record.next_due_date)}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        toggle.mutate({ id: record.id, active: !record.active })
+                      }
+                    >
+                      {t(record.active ? 'Pause' : 'Resume')}
+                    </Button>
+                    {record.active && record.next_due_date <= localToday() && (
+                      <Button
+                        disabled={busy}
+                        onClick={() => generate.mutate(record.id)}
+                      >
+                        {t('Generate')}
+                      </Button>
+                    )}
+                    <RecordActions
+                      name={name}
+                      disabled={busy}
+                      onEdit={() => editor.edit(record)}
+                      onDelete={() => editor.requestDelete(record)}
+                    />
+                  </div>
+                </Card>
+              )
+            })}
+        </div>
+      )}
+    </div>
+  )
+}

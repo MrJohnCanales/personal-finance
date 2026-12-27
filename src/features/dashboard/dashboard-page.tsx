@@ -226,6 +226,19 @@ function Dashboard({ owner }: { owner: string }) {
               'Balances reflect all recorded activity through the end date. Income and expenses reflect the selected period.',
             )}
           </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'Current account balances include opening balances, assigned transactions and transfers.',
+              )}
+            </p>
+            <Link
+              to="/finances/accounts"
+              className="text-sm font-semibold text-primary hover:underline"
+            >
+              {t('Account balances')}
+            </Link>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">{t('Financial activity')}</h2>
             <div

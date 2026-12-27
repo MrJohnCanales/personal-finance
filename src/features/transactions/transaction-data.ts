@@ -19,7 +19,7 @@ function checkError(error: { code?: string } | null, fallback: string) {
     throw new Error('A category with this name and type already exists.')
   if (error.code === '23503')
     throw new Error(
-      'This category is in use or no longer available. Check the related transactions.',
+      'This category is in use or no longer available. Check related records.',
     )
   if (error.code === '42501' || error.code === 'PGRST116')
     throw new Error('This record is unavailable. Refresh and try again.')
@@ -84,6 +84,8 @@ export async function listTransactions(
   if (filters.kind) query = query.eq('kind', filters.kind)
   if (filters.currency) query = query.eq('currency', filters.currency)
   if (filters.category) query = query.eq('category_id', filters.category)
+  if (filters.account === 'unassigned') query = query.is('account_id', null)
+  else if (filters.account) query = query.eq('account_id', filters.account)
   if (filters.from) query = query.gte('transaction_date', filters.from)
   if (filters.to) query = query.lte('transaction_date', filters.to)
   if (filters.search.trim()) {
@@ -112,10 +114,14 @@ export async function saveTransaction(
   values: TransactionValues,
   id?: string,
 ) {
-  const { amount, ...fields } = values
+  const { amount, account_id, ...fields } = values
   const amount_minor = parseMinorUnits(amount)
   if (amount_minor === null) throw new Error('Enter a valid amount.')
-  const record = { ...fields, amount_minor }
+  const record = {
+    ...fields,
+    amount_minor,
+    ...(account_id === undefined ? {} : { account_id: account_id || null }),
+  }
   const table = database().from('transactions')
   const query = id
     ? table.update(record).eq('user_id', owner).eq('id', id)

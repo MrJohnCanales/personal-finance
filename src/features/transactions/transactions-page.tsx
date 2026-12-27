@@ -1,4 +1,5 @@
 import { useLocale } from '@/app/locale-context'
+import { financeKey, listAccounts } from '@/features/finances/finance-data'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -24,6 +25,7 @@ import {
 } from './transaction-data'
 import {
   defaultFilters,
+  filterSchema,
   pageSize,
   type Filters,
   type Transaction,
@@ -41,9 +43,14 @@ function TransactionManager({ owner }: { owner: string }) {
     number,
   } = useLocale()
   const queryClient = useQueryClient()
-  const [filters, setFilters] = useState<Filters>({ ...defaultFilters })
-  const [page, setPage] = useState(0)
   const [searchParams, setSearchParams] = useSearchParams()
+  const [filters, setFilters] = useState<Filters>(() => {
+    const account = filterSchema.shape.account.safeParse(
+      searchParams.get('account') ?? '',
+    )
+    return { ...defaultFilters, account: account.success ? account.data : '' }
+  })
+  const [page, setPage] = useState(0)
   const [editing, setEditing] = useState<Transaction | 'new' | null>(() =>
     searchParams.get('new') === '1' ? 'new' : null,
   )
@@ -51,6 +58,10 @@ function TransactionManager({ owner }: { owner: string }) {
   const categories = useQuery({
     queryKey: categoryKey(owner),
     queryFn: ({ signal }) => listCategories(owner, signal),
+  })
+  const accounts = useQuery({
+    queryKey: financeKey(owner, 'accounts'),
+    queryFn: ({ signal }) => listAccounts(owner, signal),
   })
   const transactions = useQuery({
     queryKey: [...transactionKey(owner), filters, page],
@@ -83,7 +94,7 @@ function TransactionManager({ owner }: { owner: string }) {
           </Link>
           <Button
             variant="primary"
-            disabled={busy || !categories.data?.length}
+            disabled={busy || !categories.data?.length || !accounts.isSuccess}
             onClick={() => setEditing('new')}
           >
             <Plus size={18} aria-hidden="true" /> {t('New transaction')}
@@ -94,6 +105,12 @@ function TransactionManager({ owner }: { owner: string }) {
         <ErrorNotice
           message={categories.error.message}
           retry={() => void categories.refetch()}
+        />
+      )}
+      {accounts.isError && (
+        <ErrorNotice
+          message={accounts.error.message}
+          retry={() => void accounts.refetch()}
         />
       )}
       {categories.isPending && (
@@ -117,11 +134,12 @@ function TransactionManager({ owner }: { owner: string }) {
           </Link>
         </Card>
       )}
-      {editing && categories.data && (
+      {editing && categories.data && accounts.data && (
         <TransactionForm
           key={editing === 'new' ? 'new' : editing.id}
           owner={owner}
           categories={categories.data}
+          accounts={accounts.data}
           transaction={editing === 'new' ? undefined : editing}
           onClose={() => {
             setEditing(null)
@@ -164,9 +182,15 @@ function TransactionManager({ owner }: { owner: string }) {
       )}
       <TransactionFilters
         categories={categories.data ?? []}
+        accounts={accounts.data ?? []}
+        initial={filters}
         onApply={(values) => {
           setFilters(values)
           setPage(0)
+          const next = new URLSearchParams(searchParams)
+          if (values.account) next.set('account', values.account)
+          else next.delete('account')
+          setSearchParams(next, { replace: true })
         }}
       />
       <Card className="space-y-4">
@@ -198,6 +222,9 @@ function TransactionManager({ owner }: { owner: string }) {
               const category = categories.data?.find(
                 (item) => item.id === transaction.category_id,
               )
+              const account = accounts.data?.find(
+                (item) => item.id === transaction.account_id,
+              )
               return (
                 <li
                   key={transaction.id}
@@ -218,6 +245,7 @@ function TransactionManager({ owner }: { owner: string }) {
                       {category?.name ?? t('Category')} ·{' '}
                       {date(transaction.transaction_date)} ·{' '}
                       <span>{kindLabel(transaction.kind)}</span>
+                      <span> · {account?.name ?? t('Unassigned')}</span>
                     </p>
                   </div>
                   <p
@@ -239,7 +267,7 @@ function TransactionManager({ owner }: { owner: string }) {
                           ),
                         },
                       )}
-                      disabled={busy || !categories.data}
+                      disabled={busy || !categories.data || !accounts.isSuccess}
                       onClick={() => setEditing(transaction)}
                     >
                       <Pencil size={16} aria-hidden="true" />

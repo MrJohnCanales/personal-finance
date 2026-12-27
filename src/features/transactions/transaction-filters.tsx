@@ -1,9 +1,10 @@
 import { useLocale } from '@/app/locale-context'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Search } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button, Field, inputClass } from '@/components/ui/form-controls'
+import type { Account } from '@/lib/database.types'
 import {
   defaultFilters,
   filterSchema,
@@ -13,20 +14,25 @@ import {
 
 export function TransactionFilters({
   categories,
+  accounts,
+  initial,
   onApply,
 }: {
   categories: Category[]
+  accounts: Account[]
+  initial: Filters
   onApply: (values: Filters) => void
 }) {
   const { t, kindLabel } = useLocale()
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors },
   } = useForm<Filters>({
     resolver: zodResolver(filterSchema),
-    defaultValues: { ...defaultFilters },
+    defaultValues: initial,
   })
   return (
     <Card>
@@ -40,6 +46,30 @@ export function TransactionFilters({
               maxLength={500}
               className={inputClass}
               placeholder={t('Search transactions')}
+            />
+          </Field>
+          <Field label={t('Account filter')}>
+            <Controller
+              control={control}
+              name="account"
+              render={({ field }) => (
+                <select {...field} className={inputClass}>
+                  <option value="">{t('All accounts')}</option>
+                  <option value="unassigned">{t('Unassigned')}</option>
+                  {field.value &&
+                    field.value !== 'unassigned' &&
+                    !accounts.some((account) => account.id === field.value) && (
+                      <option value={field.value}>
+                        {t('Financial account')}
+                      </option>
+                    )}
+                  {accounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name} ({account.currency})
+                    </option>
+                  ))}
+                </select>
+              )}
             />
           </Field>
           <Field label={t('Transaction type')}>
