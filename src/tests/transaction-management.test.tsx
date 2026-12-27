@@ -1,0 +1,256 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Session } from '@supabase/supabase-js'
+import { AuthContext } from '@/features/auth/auth-context'
+import { TransactionsPage } from '@/features/transactions/transactions-page'
+import { CategoriesPage } from '@/features/categories/categories-page'
+import {
+  type Category,
+  type Transaction,
+} from '@/features/transactions/transaction-domain'
+
+const api = vi.hoisted(() => ({
+  listCategories: vi.fn(),
+  listTransactions: vi.fn(),
+  saveCategory: vi.fn(),
+  deleteCategory: vi.fn(),
+  saveTransaction: vi.fn(),
+  deleteTransaction: vi.fn(),
+}))
+
+vi.mock('@/features/transactions/transaction-data', () => ({
+  ...api,
+  categoryKey: (owner: string) => ['categories', owner],
+  transactionKey: (owner: string) => ['transactions', owner],
+}))
+
+const owner = 'owner-a'
+const expense: Category = {
+  id: 'b2d7c6c8-b5bd-4c18-ac5b-3d696ad411ab',
+  user_id: owner,
+  name: 'Groceries',
+  kind: 'expense',
+}
+const income: Category = {
+  id: '502acfa5-0fbc-43b9-938d-27bca9a3416e',
+  user_id: owner,
+  name: 'Salary',
+  kind: 'income',
+}
+const transaction: Transaction = {
+  id: '529b11e8-17ec-4446-89e7-5f302d8390fd',
+  user_id: owner,
+  category_id: expense.id,
+  kind: 'expense',
+  amount_minor: 1250,
+  currency: 'NIO',
+  description: 'Market',
+  transaction_date: '2026-12-01',
+  created_at: '2026-12-01T00:00:00Z',
+}
+
+function show(page: React.ReactNode) {
+  const session: Session = {
+    access_token: 'test',
+    refresh_token: 'test',
+    expires_in: 3600,
+    token_type: 'bearer',
+    user: {
+      id: owner,
+      app_metadata: {},
+      user_metadata: {},
+      aud: 'authenticated',
+      created_at: '2026-01-01',
+    },
+  }
+  return render(
+    <MemoryRouter>
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <AuthContext.Provider
+          value={{ session, configured: true, loading: false }}
+        >
+          {page}
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    </MemoryRouter>,
+  )
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  api.listCategories.mockResolvedValue([expense, income])
+  api.listTransactions.mockResolvedValue({ rows: [transaction], count: 21 })
+  api.saveCategory.mockResolvedValue(undefined)
+  api.deleteCategory.mockResolvedValue(undefined)
+  api.saveTransaction.mockResolvedValue(undefined)
+  api.deleteTransaction.mockResolvedValue(undefined)
+})
+
+describe('Transaction management', () => {
+  it('creates a transaction with a matching category and exact decimal input', async () => {
+    const user = userEvent.setup()
+    show(<TransactionsPage />)
+    await screen.findByText('Market')
+    await user.click(screen.getByRole('button', { name: 'New transaction' }))
+    const form = screen.getByRole('heading', {
+      name: 'New transaction',
+    }).parentElement!
+    const fields = within(form)
+    await user.selectOptions(fields.getByLabelText('Category'), expense.id)
+    await user.selectOptions(fields.getByLabelText('Type'), 'income')
+    expect(fields.getByLabelText('Category')).toHaveValue('')
+    expect(
+      fields.queryByRole('option', { name: 'Groceries' }),
+    ).not.toBeInTheDocument()
+    await user.selectOptions(fields.getByLabelText('Category'), income.id)
+    await user.type(fields.getByLabelText('Amount'), '18.25')
+    await user.selectOptions(fields.getByLabelText('Currency'), 'USD')
+    await user.click(fields.getByRole('button', { name: 'Save transaction' }))
+    await waitFor(() =>
+      expect(api.saveTransaction).toHaveBeenCalledWith(
+        owner,
+        expect.objectContaining({
+          kind: 'income',
+          category_id: income.id,
+          currency: 'USD',
+          amount: '18.25',
+        }),
+        undefined,
+      ),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { name: 'New transaction' }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
+  it('edits a transaction and confirms deletion', async () => {
+    const user = userEvent.setup()
+    show(<TransactionsPage />)
+    await screen.findByText('Market')
+    await user.click(
+      screen.getByRole('button', { name: /Edit transaction dated/ }),
+    )
+    const amount = screen.getByLabelText('Amount')
+    expect(amount).toHaveValue('12.50')
+    await user.clear(amount)
+    await user.type(amount, '13.01')
+    await user.click(screen.getByRole('button', { name: 'Save transaction' }))
+    await waitFor(() =>
+      expect(api.saveTransaction).toHaveBeenCalledWith(
+        owner,
+        expect.objectContaining({ amount: '13.01' }),
+        transaction.id,
+      ),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { name: 'Edit transaction' }),
+      ).not.toBeInTheDocument(),
+    )
+    await user.click(
+      screen.getByRole('button', { name: /Delete transaction dated/ }),
+    )
+    expect(api.deleteTransaction).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    await waitFor(() =>
+      expect(api.deleteTransaction).toHaveBeenCalledWith(owner, transaction.id),
+    )
+  })
+
+  it('applies filters and navigates pages', async () => {
+    const user = userEvent.setup()
+    show(<TransactionsPage />)
+    await screen.findByText('Market')
+    await user.type(screen.getByLabelText('Search description'), 'market')
+    await user.selectOptions(screen.getByLabelText('Currency'), 'NIO')
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'highest')
+    await user.click(screen.getByRole('button', { name: 'Apply filters' }))
+    await waitFor(() =>
+      expect(api.listTransactions).toHaveBeenLastCalledWith(
+        owner,
+        expect.objectContaining({
+          search: 'market',
+          currency: 'NIO',
+          sort: 'highest',
+        }),
+        0,
+        expect.any(AbortSignal),
+      ),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Next' }))
+    await waitFor(() =>
+      expect(api.listTransactions).toHaveBeenLastCalledWith(
+        owner,
+        expect.objectContaining({ search: 'market' }),
+        1,
+        expect.any(AbortSignal),
+      ),
+    )
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    await waitFor(() =>
+      expect(api.listTransactions).toHaveBeenLastCalledWith(
+        owner,
+        expect.objectContaining({ search: '', currency: '', sort: 'newest' }),
+        0,
+        expect.any(AbortSignal),
+      ),
+    )
+  })
+})
+
+describe('Category management', () => {
+  it('creates and renames a category and displays a restricted-deletion error', async () => {
+    const user = userEvent.setup()
+    show(<CategoriesPage />)
+    await screen.findByText('Groceries')
+    await user.click(screen.getByRole('button', { name: 'New category' }))
+    await user.type(screen.getByLabelText('Category name'), 'Transport')
+    await user.click(screen.getByRole('button', { name: 'Save category' }))
+    await waitFor(() =>
+      expect(api.saveCategory).toHaveBeenCalledWith(
+        owner,
+        { name: 'Transport', kind: 'expense' },
+        undefined,
+      ),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { name: 'New category' }),
+      ).not.toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('button', { name: 'Edit Groceries' }))
+    await user.clear(screen.getByLabelText('Category name'))
+    await user.type(screen.getByLabelText('Category name'), 'Food')
+    await user.click(screen.getByRole('button', { name: 'Save category' }))
+    await waitFor(() =>
+      expect(api.saveCategory).toHaveBeenCalledWith(
+        owner,
+        { name: 'Food', kind: 'expense' },
+        expense.id,
+      ),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { name: 'Edit category' }),
+      ).not.toBeInTheDocument(),
+    )
+    api.deleteCategory.mockRejectedValueOnce(
+      new Error('This category is in use.'),
+    )
+    await user.click(screen.getByRole('button', { name: 'Delete Groceries' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This category is in use.',
+    )
+    expect(screen.getByText('Groceries')).toBeInTheDocument()
+  })
+})

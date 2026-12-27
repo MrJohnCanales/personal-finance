@@ -1,0 +1,142 @@
+import { supabase } from '@/lib/supabase'
+import {
+  pageSize,
+  parseMinorUnits,
+  type CategoryValues,
+  type Filters,
+  type TransactionValues,
+  type Category,
+} from './transaction-domain'
+
+function database() {
+  if (!supabase) throw new Error('Supabase configuration is required.')
+  return supabase
+}
+
+function checkError(error: { code?: string } | null, fallback: string) {
+  if (!error) return
+  if (error.code === '23505')
+    throw new Error('A category with this name and type already exists.')
+  if (error.code === '23503')
+    throw new Error(
+      'This category is in use or no longer available. Check the related transactions.',
+    )
+  if (error.code === '42501' || error.code === 'PGRST116')
+    throw new Error('This record is unavailable. Refresh and try again.')
+  throw new Error(fallback)
+}
+
+export async function listCategories(owner: string, signal: AbortSignal) {
+  const categories: Category[] = []
+  const batchSize = 500
+  for (let offset = 0; ; offset += batchSize) {
+    const { data, error } = await database()
+      .from('categories')
+      .select('*')
+      .eq('user_id', owner)
+      .order('name')
+      .order('id')
+      .range(offset, offset + batchSize - 1)
+      .abortSignal(signal)
+    checkError(error, 'Unable to load categories.')
+    if (!data) throw new Error('Unable to load categories.')
+    categories.push(...data)
+    if (data.length < batchSize) return categories
+  }
+}
+
+export async function saveCategory(
+  owner: string,
+  values: CategoryValues,
+  id?: string,
+) {
+  const table = database().from('categories')
+  const query = id
+    ? table.update(values).eq('user_id', owner).eq('id', id)
+    : table.insert({ ...values, user_id: owner })
+  const { data, error } = await query.select('id').single()
+  checkError(error, 'Unable to save category.')
+  if (!data) throw new Error('Unable to save category.')
+  return data.id
+}
+
+export async function deleteCategory(owner: string, id: string) {
+  const { error } = await database()
+    .from('categories')
+    .delete()
+    .eq('user_id', owner)
+    .eq('id', id)
+    .select('id')
+    .single()
+  checkError(error, 'Unable to delete category.')
+}
+
+export async function listTransactions(
+  owner: string,
+  filters: Filters,
+  page: number,
+  signal: AbortSignal,
+) {
+  let query = database()
+    .from('transactions')
+    .select('*', { count: 'exact' })
+    .eq('user_id', owner)
+  if (filters.kind) query = query.eq('kind', filters.kind)
+  if (filters.currency) query = query.eq('currency', filters.currency)
+  if (filters.category) query = query.eq('category_id', filters.category)
+  if (filters.from) query = query.gte('transaction_date', filters.from)
+  if (filters.to) query = query.lte('transaction_date', filters.to)
+  if (filters.search.trim()) {
+    const pattern = filters.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    query = query.regexIMatch('description', pattern)
+  }
+  // Different currencies have no common monetary ordering.
+  if (filters.sort === 'highest' || filters.sort === 'lowest') {
+    query = query
+      .order('currency')
+      .order('amount_minor', { ascending: filters.sort === 'lowest' })
+  }
+  query = query
+    .order('transaction_date', { ascending: filters.sort === 'oldest' })
+    .order('id')
+  const { data, count, error } = await query
+    .range(page * pageSize, (page + 1) * pageSize - 1)
+    .abortSignal(signal)
+  checkError(error, 'Unable to load transactions.')
+  if (!data || count === null) throw new Error('Unable to load transactions.')
+  return { rows: data, count }
+}
+
+export async function saveTransaction(
+  owner: string,
+  values: TransactionValues,
+  id?: string,
+) {
+  const { amount, ...fields } = values
+  const amount_minor = parseMinorUnits(amount)
+  if (amount_minor === null) throw new Error('Enter a valid amount.')
+  const record = { ...fields, amount_minor }
+  const table = database().from('transactions')
+  const query = id
+    ? table.update(record).eq('user_id', owner).eq('id', id)
+    : table.insert({ ...record, user_id: owner })
+  const { data, error } = await query.select('id').single()
+  checkError(error, 'Unable to save transaction.')
+  if (!data) throw new Error('Unable to save transaction.')
+  return data.id
+}
+
+export async function deleteTransaction(owner: string, id: string) {
+  const { error } = await database()
+    .from('transactions')
+    .delete()
+    .eq('user_id', owner)
+    .eq('id', id)
+    .select('id')
+    .single()
+  checkError(error, 'Unable to delete transaction.')
+}
+
+export const categoryKey = (owner: string) => ['categories', owner] as const
+export const transactionKey = (owner: string) =>
+  ['transactions', owner] as const
