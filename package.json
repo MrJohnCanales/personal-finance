@@ -16,7 +16,8 @@
     "test:rls": "node --env-file=.env.test.local scripts/test-rls.mjs",
     "test:transactions": "node --env-file=.env.test.local scripts/test-transactions.mjs",
     "test:dashboard": "node --env-file=.env.test.local scripts/test-dashboard.mjs",
-    "seed:demo": "node --env-file=.env.test.local scripts/seed-demo.mjs"
+    "seed:demo": "node --env-file=.env.test.local scripts/seed-demo.mjs",
+    "test:reports": "node --env-file=.env.test.local scripts/test-reports.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.29",

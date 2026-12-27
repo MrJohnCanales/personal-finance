@@ -10,7 +10,7 @@ import {
   type CustomRange,
   type DateRange,
   type Period,
-} from './dashboard-domain'
+} from '@/lib/financial-period'
 
 const options: { value: Period; label: string }[] = [
   { value: 'this-month', label: 'This month' },
@@ -20,12 +20,16 @@ const options: { value: Period; label: string }[] = [
   { value: 'custom', label: 'Custom range' },
 ]
 
-export function DashboardPeriod({
+export function FinancialPeriod({
   range,
   onChange,
+  label = 'Overview period',
+  ariaLabel,
 }: {
   range: DateRange
-  onChange: (range: DateRange) => void
+  onChange: (range: DateRange, period: Period) => void
+  label?: string
+  ariaLabel: string
 }) {
   const [period, setPeriod] = useState<Period>('this-month')
   const {
@@ -45,14 +49,14 @@ export function DashboardPeriod({
             <CalendarDays size={20} aria-hidden="true" />
           </span>
           <div>
-            <h2 className="font-semibold">Overview period</h2>
+            <h2 className="font-semibold">{label}</h2>
             <p className="text-xs text-muted-foreground">
               {range.from ?? 'All recorded dates'} to {range.to}
             </p>
           </div>
         </div>
         <label className="flex w-full min-w-0 items-center gap-2 text-sm sm:w-auto">
-          <span className="sr-only">Dashboard period</span>
+          <span className="sr-only">{ariaLabel}</span>
           <select
             className={inputClass}
             value={period}
@@ -65,7 +69,7 @@ export function DashboardPeriod({
               if (next !== 'custom') {
                 const dates = presetRange(next)
                 reset({ from: dates.from ?? dates.to, to: dates.to })
-                onChange(dates)
+                onChange(dates, next)
               }
             }}
           >
@@ -80,7 +84,7 @@ export function DashboardPeriod({
       {period === 'custom' && (
         <form
           className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"
-          onSubmit={handleSubmit(onChange)}
+          onSubmit={handleSubmit((dates) => onChange(dates, 'custom'))}
           noValidate
         >
           <Field label="From date" error={errors.from?.message}>
