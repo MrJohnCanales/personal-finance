@@ -1,0 +1,230 @@
+import type { ReactNode } from 'react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useLocale } from '@/app/locale-context'
+import { Card } from '@/components/ui/card'
+import { Button, ErrorNotice, Field } from '@/components/ui/form-controls'
+import type { Currency, Account } from '@/lib/database.types'
+import type { Category } from '@/features/transactions/transaction-domain'
+import type { FieldError } from 'react-hook-form'
+import type { Message } from '@/lib/i18n'
+
+export function SectionHeading({
+  title,
+  description,
+  action,
+  onAdd,
+  disabled,
+}: {
+  title: Message
+  description?: Message
+  action: Message
+  onAdd: () => void
+  disabled?: boolean
+}) {
+  const { t } = useLocale()
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="space-y-1">
+        <h2 className="text-xl font-semibold">{t(title)}</h2>
+        {description && (
+          <p className="text-sm text-muted-foreground">{t(description)}</p>
+        )}
+      </div>
+      <Button variant="primary" onClick={onAdd} disabled={disabled}>
+        <Plus size={17} aria-hidden="true" />
+        {t(action)}
+      </Button>
+    </div>
+  )
+}
+
+export function FormCard({
+  title,
+  children,
+  onSubmit,
+  onCancel,
+  pending,
+  error,
+}: {
+  title: Message
+  children: ReactNode
+  onSubmit: React.FormEventHandler<HTMLFormElement>
+  onCancel: () => void
+  pending: boolean
+  error?: string
+}) {
+  const { t } = useLocale()
+  return (
+    <Card className="space-y-4">
+      <h3 className="text-lg font-semibold">{t(title)}</h3>
+      <form onSubmit={onSubmit} noValidate className="space-y-4">
+        <fieldset disabled={pending} className="grid gap-4 sm:grid-cols-2">
+          {children}
+        </fieldset>
+        {error && <ErrorNotice message={error} />}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={onCancel} disabled={pending}>
+            {t('Cancel')}
+          </Button>
+          <Button type="submit" variant="primary" disabled={pending}>
+            {t(pending ? 'Saving...' : 'Save')}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  )
+}
+
+export function RecordActions({
+  onEdit,
+  onDelete,
+  name,
+  disabled,
+}: {
+  onEdit: () => void
+  onDelete: () => void
+  name: string
+  disabled?: boolean
+}) {
+  const { t } = useLocale()
+  return (
+    <div className="flex shrink-0 flex-wrap gap-1">
+      <Button
+        className="px-3"
+        aria-label={t('Edit {name}', { name })}
+        onClick={onEdit}
+        disabled={disabled}
+      >
+        <Pencil size={16} aria-hidden="true" />
+        {t('Edit')}
+      </Button>
+      <Button
+        className="px-3"
+        aria-label={t('Delete {name}', { name })}
+        variant="danger"
+        onClick={onDelete}
+        disabled={disabled}
+      >
+        <Trash2 size={16} aria-hidden="true" />
+        {t('Delete')}
+      </Button>
+    </div>
+  )
+}
+export function DeleteConfirmation({
+  onCancel,
+  onConfirm,
+  pending,
+  error,
+}: {
+  onCancel: () => void
+  onConfirm: () => void
+  pending: boolean
+  error?: string
+}) {
+  const { t } = useLocale()
+  return (
+    <Card className="space-y-3 border-destructive/40">
+      <h3 className="font-semibold">{t('Delete record?')}</h3>
+      <p className="text-sm text-muted-foreground">
+        {t('Delete this record permanently?')}
+      </p>
+      {error && <ErrorNotice message={error} />}
+      <div className="flex flex-wrap gap-2">
+        <Button autoFocus disabled={pending} onClick={onCancel}>
+          {t('Cancel')}
+        </Button>
+        <Button variant="danger" disabled={pending} onClick={onConfirm}>
+          {t(pending ? 'Deleting...' : 'Confirm delete')}
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
+export function LoadingRecords() {
+  const { t } = useLocale()
+  return <Card role="status">{t('Loading financial records...')}</Card>
+}
+
+export function CurrencyField({
+  children,
+  error,
+}: {
+  children: React.ReactElement<{
+    'aria-invalid'?: boolean
+    'aria-describedby'?: string
+  }>
+  error?: FieldError
+}) {
+  const { t } = useLocale()
+  return (
+    <Field label={t('Currency')} error={error?.message}>
+      {children}
+    </Field>
+  )
+}
+export function CurrencyOptions() {
+  return (
+    <>
+      <option value="NIO">NIO</option>
+      <option value="USD">USD</option>
+    </>
+  )
+}
+
+export function AccountOptions({
+  accounts,
+  currency,
+  optional = false,
+}: {
+  accounts: Account[]
+  currency: Currency
+  optional?: boolean
+}) {
+  const { t } = useLocale()
+  return (
+    <>
+      <option value="">
+        {t(optional ? 'Unassigned' : 'Select an account.')}
+      </option>
+      {accounts
+        .filter((account) => account.currency === currency)
+        .map((account) => (
+          <option key={account.id} value={account.id}>
+            {account.name}
+          </option>
+        ))}
+    </>
+  )
+}
+export function CategoryOptions({
+  categories,
+  kind,
+}: {
+  categories: Pick<Category, 'id' | 'kind' | 'name'>[]
+  kind: 'income' | 'expense'
+}) {
+  const { t } = useLocale()
+  return (
+    <>
+      <option value="">{t('Select category')}</option>
+      {categories
+        .filter((category) => category.kind === kind)
+        .map((category) => (
+          <option key={category.id} value={category.id}>
+            {category.name}
+          </option>
+        ))}
+    </>
+  )
+}
+
+export function EmptyRecords({ message }: { message: Message }) {
+  const { t } = useLocale()
+  return (
+    <Card className="py-8 text-center text-sm text-muted-foreground">
+      {t(message)}
+    </Card>
+  )
+}

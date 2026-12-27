@@ -28,6 +28,25 @@ vi.mock('@/features/transactions/transaction-data', () => ({
   transactionKey: (owner: string) => ['transactions', owner],
 }))
 
+vi.mock('@/features/finances/finance-data', () => ({
+  financeKey: (owner: string, table: string) => [
+    'transactions',
+    owner,
+    'finance',
+    table,
+  ],
+  listAccounts: async () => [
+    {
+      id: '52e2aa3a-9927-46ff-9601-123f96b5c79c',
+      currency: 'NIO',
+      name: 'Cash',
+      kind: 'cash',
+      opening_balance_minor: 0,
+      user_id: 'owner-a',
+    },
+  ],
+}))
+
 const owner = 'owner-a'
 const expense: Category = {
   id: 'b2d7c6c8-b5bd-4c18-ac5b-3d696ad411ab',
@@ -51,6 +70,9 @@ const transaction: Transaction = {
   description: 'Market',
   transaction_date: '2026-12-01',
   created_at: '2026-12-01T00:00:00Z',
+  account_id: null,
+  recurring_id: null,
+  recurring_due_date: null,
 }
 
 function show(page: React.ReactNode, entry = '/') {
@@ -95,6 +117,20 @@ beforeEach(() => {
 })
 
 describe('Transaction management', () => {
+  it('opens account-specific history from an account link', async () => {
+    const id = '52e2aa3a-9927-46ff-9601-123f96b5c79c'
+    show(<TransactionsPage />, `/transactions?account=${id}`)
+    await screen.findByText('Market')
+    await waitFor(() =>
+      expect(api.listTransactions).toHaveBeenCalledWith(
+        owner,
+        expect.objectContaining({ account: id }),
+        0,
+        expect.any(AbortSignal),
+      ),
+    )
+    expect(screen.getByLabelText('Account filter')).toHaveValue(id)
+  })
   it('accepts a Spanish decimal amount and preserves user-entered text', async () => {
     localStorage.setItem('personal-finance-language', 'es')
     const user = userEvent.setup()

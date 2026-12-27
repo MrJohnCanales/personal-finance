@@ -1,6 +1,6 @@
 # Personal Finance
 
-A private, mobile-first personal finance application for NIO and USD. The application includes a live dashboard, transaction and category management, detailed financial reports, invitation-only authentication and an English or Spanish interface.
+A private, mobile-first personal finance application for NIO and USD. The application includes a live dashboard, transaction and category management, detailed financial reports, accounts and transfers, budgets, recurring transactions, savings goals, invitation-only authentication and an English or Spanish interface.
 
 ## Getting started
 
@@ -25,7 +25,7 @@ supabase status
 
 Set the local API URL and publishable (or legacy anon) key in .env.local. The versioned configuration enables authentication and the email provider with `auth.enabled = true` and `auth.email.enabled = true`. It disables public registration and anonymous sign-in with `auth.enable_signup = false` and `auth.enable_anonymous_sign_ins = false`. The initial migration creates profiles, categories and transactions. Use Studio's Authentication page to invite two dedicated local test accounts. View the invitation and recovery emails in the local mail capture UI listed by supabase status. Check migration history with `npx supabase migration list` while the local stack is running.
 
-Apply pending migrations to the running local database using `npx supabase migration up` (local by default). Migrations `202612270002` and `202612270003` add the dashboard and reports aggregation functions and preserve existing records.
+Apply pending migrations to the running local database using `npx supabase migration up` (local by default). Migrations `202612270002` and `202612270003` add the dashboard and reports aggregation functions. Migrations `202612270004` and `202612270005` add the financial features and targeted recurring generation. Existing transactions are preserved with nullable account and recurring-template relationships.
 
 ### Hosted Supabase configuration
 
@@ -54,6 +54,7 @@ The templates use Site URL for the link origin, so configure it for the environm
 | npm run test:transactions | Test transaction and category data access against local Supabase      |
 | npm run test:dashboard    | Test exact dashboard aggregates and RPC access against local Supabase |
 | npm run test:reports      | Test exact report aggregates and RPC access against local Supabase    |
+| npm run test:finances     | Test financial features, constraints and API isolation locally        |
 | npm run seed:demo         | Add labeled, repeatable demo records to both local test accounts      |
 | npm run build             | Production build in dist                                              |
 | npm run preview           | Preview production build locally                                      |
@@ -134,6 +135,34 @@ English uses `en-US` formatting and Spanish uses `es-NI` (Nicaragua). Shared cal
 Invitation and recovery emails contain English and Spanish sections with localized subjects and language-specific links. Both links in each email share the existing one-time token. The confirmation page applies the selected language and still requires an explicit confirmation before verifying the token. For subsequent local template or subject changes, stop the local project with volumes retained (`npx supabase stop --project-id personal-finance`) and start it again with `npx supabase start`.
 
 Localization verification passed all four live API suites, 58 unit and component tests, lint, formatting, TypeScript and the production build. A temporary local account verified bilingual invitation and recovery delivery, both language links, password setup and replacement, and was removed afterward. The local Supabase restart preserved all three migrations, both test accounts and their 13 demo categories and 108 demo transactions each. Headless Chrome verified localized sign-in, dashboard, transactions, categories, reports and settings, keyboard focus, 375px and 1440px layouts, dark appearance, and language persistence after reload and logout. A Spanish comma-decimal transaction was stored as exactly 1,234 minor units and then removed. The build retains a non-blocking main-chunk size warning. Comprehensive screen-reader testing and physical-device checks remain manual.
+
+## Financial features
+
+Open **Finances** to manage accounts, transfers, budgets, recurring templates and savings goals in either language. Each feature is scoped to the authenticated owner and has explicit RLS and public API grants. Foreign keys enforce ownership, compatible currencies and valid category relationships.
+
+### Accounts and transfers
+
+Create cash, bank, credit card or other accounts in NIO or USD. The opening balance is the amount before the activity assigned to that account. It may be positive, zero or negative. An account balance adds its assigned income and incoming transfers and subtracts its assigned expenses and outgoing transfers through the local calendar date. The read-only `account_balances` function returns exact aggregate strings. Existing transactions remain unassigned until the user edits them to select an account. Transaction history supports account and unassigned filters, and each account links to its own history.
+
+Transfers move a positive amount between two distinct accounts in the same currency. Transfer creation, editing and deletion affect both account balances through a single database record. Transfers and opening balances are excluded from the transaction-based dashboard and reports, which continue to measure recorded income and expenses. Account and category deletion or changes that would break existing relationships are rejected by the database. Cross-currency conversion and overdraft enforcement are outside this milestone.
+
+### Budgets
+
+Set one monthly limit per expense category and currency. The `budget_snapshot` function calculates spending directly from recorded expenses for the selected calendar month. Each budget displays spent amount, limit and remaining or exceeded amount. Budget limits are informational and do not block transaction entry. A budget can be edited or deleted without modifying transactions.
+
+### Recurring transactions
+
+Create weekly or monthly templates with transaction type, matching category, optional account, currency, amount, description and next due date. Pause or resume templates as needed. Monthly recurrence preserves the original day where possible, using the last day in shorter months. Generation is explicit through the local calendar date, either for all active due templates or an individual template. The `generate_due_transactions` function locks the relevant templates, inserts each occurrence with a unique owner/template/due-date key and advances the next due date atomically. Retrying or concurrently generating does not duplicate occurrences. Each call processes at most 200 occurrences, and reports whether more remain. Generated transactions behave like ordinary income or expenses. Templates with generated history can be paused; deletion is restricted to templates without references. Background scheduled generation is reserved for a separately approved feature.
+
+### Savings goals
+
+Create a named goal in NIO or USD with a positive target, a manually tracked nonnegative saved amount and an optional target date. Edit saved amounts as intended and view exact progress and remaining amount. Goals are planning records; they do not move money or change account balances. Record an actual movement between accounts through Transfers.
+
+### Milestone 6 verification
+
+Run `npm run test:finances` with the configured local disposable accounts. It verifies account balances, transfer constraints and consistency with dashboard totals, account history filters, monthly budget spending, savings progress, weekly and monthly recurrence, concurrent generation, pause/resume, and anonymous and cross-account denial across all five new private tables and three functions. Synthetic records are removed after the suite.
+
+All five versioned migrations are applied locally. All five live API suites, 67 unit and component tests, ESLint, formatting, TypeScript and the production build passed. A headless production browser verified account creation, transfer, account-specific history, transaction assignment, budget spending, recurring generation, savings goal creation, Spanish navigation, mobile and desktop layouts and dark appearance. Synthetic browser records were removed. The existing bundle size warning remains non-blocking; comprehensive keyboard, screen-reader and physical-device testing remain manual.
 
 ## Security and financial data
 

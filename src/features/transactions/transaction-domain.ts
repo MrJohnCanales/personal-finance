@@ -25,6 +25,7 @@ export function createTransactionSchema(language: Language = 'en') {
   return z.object({
     kind: z.enum(kinds),
     category_id: z.uuid('Select a category.'),
+    account_id: z.union([z.literal(''), z.uuid()]).optional(),
     amount: z
       .string()
       .transform((value) => normalizeDecimalInput(value, language))
@@ -48,6 +49,7 @@ export const filterSchema = z
     kind: z.enum(['', ...kinds]),
     currency: z.enum(['', ...currencies]),
     category: z.union([z.literal(''), z.uuid()]),
+    account: z.union([z.literal(''), z.literal('unassigned'), z.uuid()]),
     from: z.union(
       [z.literal(''), z.iso.date('Enter a valid start date.')],
       'Enter a valid start date.',
@@ -70,6 +72,7 @@ export const defaultFilters: Filters = {
   kind: '',
   currency: '',
   category: '',
+  account: '',
   from: '',
   to: '',
   sort: 'newest',
