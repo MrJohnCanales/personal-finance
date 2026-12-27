@@ -22,7 +22,7 @@ import {
   type DashboardSnapshot,
   type DateRange,
 } from './dashboard-domain'
-import { DashboardPeriod } from './dashboard-period'
+import { FinancialPeriod } from '@/components/layout/financial-period'
 const DashboardCharts = lazy(() =>
   import('./dashboard-charts').then((module) => ({
     default: module.DashboardCharts,
@@ -185,7 +185,11 @@ function Dashboard({ owner }: { owner: string }) {
           <Plus size={18} aria-hidden="true" /> New transaction
         </Link>
       </div>
-      <DashboardPeriod range={range} onChange={setRange} />
+      <FinancialPeriod
+        range={range}
+        onChange={setRange}
+        ariaLabel="Dashboard period"
+      />
       {query.isPending ? (
         <Card
           role="status"

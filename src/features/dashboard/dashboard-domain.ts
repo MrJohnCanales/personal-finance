@@ -1,59 +1,14 @@
-import {
-  endOfMonth,
-  format,
-  parseISO,
-  startOfMonth,
-  startOfYear,
-  subMonths,
-} from 'date-fns'
 import { z } from 'zod'
-import {
-  currencies,
-  displayAmount,
-  kinds,
-  localToday,
-} from '@/features/transactions/transaction-domain'
-import type { Currency } from '@/lib/database.types'
+import { currencies, kinds } from '@/features/transactions/transaction-domain'
 
-export const periods = [
-  'this-month',
-  'last-month',
-  'this-year',
-  'all-time',
-  'custom',
-] as const
-export type Period = (typeof periods)[number]
-export type DateRange = { from: string | null; to: string }
-
-export const customRangeSchema = z
-  .object({
-    from: z.iso.date('Enter a valid start date.'),
-    to: z.iso.date('Enter a valid end date.'),
-  })
-  .refine((range) => range.from <= range.to, {
-    path: ['to'],
-    message: 'End date must be on or after start date.',
-  })
-
-export type CustomRange = z.infer<typeof customRangeSchema>
-
-export function presetRange(
-  period: Exclude<Period, 'custom'>,
-  today = localToday(),
-): DateRange {
-  const date = parseISO(today)
-  const calendarDate = (value: Date) => format(value, 'yyyy-MM-dd')
-  if (period === 'all-time') return { from: null, to: today }
-  if (period === 'last-month') {
-    const previous = subMonths(date, 1)
-    return {
-      from: calendarDate(startOfMonth(previous)),
-      to: calendarDate(endOfMonth(previous)),
-    }
-  }
-  const start = period === 'this-year' ? startOfYear(date) : startOfMonth(date)
-  return { from: calendarDate(start), to: today }
-}
+export {
+  presetRange,
+  chartDate,
+  chartLabel,
+  customRangeSchema,
+  type DateRange,
+} from '@/lib/financial-period'
+export { formatMoney } from '@/lib/money'
 
 const minor = z.string().regex(/^-?\d+$/)
 const currency = z.enum(currencies)
@@ -104,27 +59,3 @@ export const snapshotSchema = z.object({
 
 export type DashboardSnapshot = z.infer<typeof snapshotSchema>
 export type DashboardSummary = z.infer<typeof summarySchema>
-
-export function formatMoney(value: string, code: Currency) {
-  return `${code} ${displayAmount(BigInt(value))}`
-}
-
-// Date-only keys are represented in UTC for chart coordinates. They remain
-// calendar dates regardless of the viewer's time zone.
-export function chartDate(date: string) {
-  return Date.parse(date + 'T00:00:00Z')
-}
-
-export function chartLabel(
-  date: number,
-  granularity: DashboardSnapshot['granularity'],
-) {
-  return new Intl.DateTimeFormat('en', {
-    timeZone: 'UTC',
-    ...(granularity === 'day'
-      ? { month: 'short', day: 'numeric' }
-      : granularity === 'month'
-        ? { month: 'short', year: 'numeric' }
-        : { year: 'numeric' }),
-  }).format(date)
-}

@@ -67,6 +67,18 @@ export type Database = {
         Args: { p_owner: string; p_from: string | null; p_to: string }
         Returns: unknown
       }
+      report_snapshot: {
+        Args: {
+          p_owner: string
+          p_currency: Currency
+          p_from: string | null
+          p_to: string
+          p_previous_from: string | null
+          p_previous_to: string | null
+          p_granularity: 'month' | 'year'
+        }
+        Returns: unknown
+      }
     }
     Enums: Record<never, never>
     CompositeTypes: Record<never, never>

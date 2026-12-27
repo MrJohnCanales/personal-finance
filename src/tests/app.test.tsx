@@ -72,6 +72,23 @@ vi.mock('@/features/dashboard/dashboard-data', () => ({
   }),
 }))
 
+vi.mock('@/features/reports/report-data', () => ({
+  reportKey: (owner: string, selection: unknown) => [
+    'transactions',
+    owner,
+    'report',
+    selection,
+  ],
+  loadReport: async () => ({
+    currency: 'NIO',
+    granularity: 'month',
+    current: { income: '0', expenses: '0', net: '0', count: 0 },
+    previous: null,
+    trend: [],
+    categories: [],
+  }),
+}))
+
 const session = {
   access_token: 'test-token',
   refresh_token: 'test-refresh',

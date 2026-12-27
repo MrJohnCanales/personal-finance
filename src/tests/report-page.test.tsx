@@ -1,0 +1,210 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Session } from '@supabase/supabase-js'
+import { AuthContext } from '@/features/auth/auth-context'
+import { ReportsPage } from '@/features/reports/reports-page'
+import { presetRange } from '@/lib/financial-period'
+import type {
+  ReportSnapshot,
+  ReportSelection,
+} from '@/features/reports/report-domain'
+
+const load = vi.hoisted(() => vi.fn())
+vi.mock('@/features/reports/report-data', () => ({
+  loadReport: load,
+  reportKey: (owner: string, selection: unknown) => [
+    'transactions',
+    owner,
+    'report',
+    selection,
+  ],
+}))
+vi.mock('@/features/reports/report-chart', () => ({
+  ReportTrendChart: ({ report }: { report: ReportSnapshot }) => (
+    <div role="region" aria-label="Report chart">
+      {report.currency} {report.granularity}
+    </div>
+  ),
+}))
+
+const snapshot: ReportSnapshot = {
+  currency: 'NIO',
+  granularity: 'month',
+  current: {
+    income: '18014398509481982',
+    expenses: '9007199254740991',
+    net: '9007199254740991',
+    count: 3,
+  },
+  previous: {
+    income: '9007199254740991',
+    expenses: '4503599627370495',
+    net: '4503599627370496',
+    count: 2,
+  },
+  trend: [
+    {
+      date: '2026-12-01',
+      income: '18014398509481982',
+      expenses: '9007199254740991',
+      net: '9007199254740991',
+      count: 3,
+    },
+  ],
+  categories: [
+    {
+      id: 'b2d7c6c8-b5bd-4c18-ac5b-3d696ad411ab',
+      name: 'Groceries',
+      kind: 'expense',
+      amount: '9007199254740991',
+      count: 1,
+    },
+  ],
+}
+
+function show() {
+  const session: Session = {
+    access_token: 'test',
+    refresh_token: 'test',
+    expires_in: 3600,
+    token_type: 'bearer',
+    user: {
+      id: 'owner-a',
+      app_metadata: {},
+      user_metadata: {},
+      aud: 'authenticated',
+      created_at: '2026-01-01',
+    },
+  }
+  render(
+    <MemoryRouter>
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <AuthContext.Provider
+          value={{ session, configured: true, loading: false }}
+        >
+          <ReportsPage />
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    </MemoryRouter>,
+  )
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  load.mockImplementation(
+    async (_owner: string, selection: ReportSelection) => ({
+      ...snapshot,
+      currency: selection.currency,
+      granularity: selection.granularity,
+      previous: selection.period === 'all-time' ? null : snapshot.previous,
+    }),
+  )
+})
+
+describe('Reports view', () => {
+  it('renders exact summaries, comparison, category shares and report details', async () => {
+    show()
+    expect(
+      await screen.findByRole('heading', { name: 'Period comparison' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByText('NIO 180,143,985,094,819.82').length,
+    ).toBeGreaterThan(0)
+    expect(screen.getAllByText('50.00%').length).toBeGreaterThan(0)
+    expect(screen.getByText('Groceries')).toBeInTheDocument()
+    expect(screen.getByText('100.00% of expenses')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Monthly report details' }),
+    ).toBeInTheDocument()
+    expect(load).toHaveBeenCalledWith(
+      'owner-a',
+      {
+        range: presetRange('this-month'),
+        period: 'this-month',
+        currency: 'NIO',
+        granularity: 'month',
+      },
+      expect.any(AbortSignal),
+    )
+  })
+  it('switches currency and trend grouping and controls period comparison', async () => {
+    const user = userEvent.setup()
+    show()
+    await screen.findByText('Groceries')
+    await user.click(screen.getByRole('button', { name: 'USD' }))
+    await waitFor(() =>
+      expect(load).toHaveBeenLastCalledWith(
+        'owner-a',
+        expect.objectContaining({ currency: 'USD' }),
+        expect.any(AbortSignal),
+      ),
+    )
+    await user.selectOptions(screen.getByLabelText('Trend grouping'), 'year')
+    await waitFor(() =>
+      expect(load).toHaveBeenLastCalledWith(
+        'owner-a',
+        expect.objectContaining({ currency: 'USD', granularity: 'year' }),
+        expect.any(AbortSignal),
+      ),
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Yearly report details' }),
+    ).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Report period'), 'all-time')
+    expect(
+      await screen.findByText(
+        'Choose a bounded date range to compare it with a previous period.',
+      ),
+    ).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Report period'), 'custom')
+    await user.clear(screen.getByLabelText('From date'))
+    await user.type(screen.getByLabelText('From date'), '2026-11-01')
+    await user.clear(screen.getByLabelText('To date'))
+    await user.type(screen.getByLabelText('To date'), '2026-11-30')
+    await user.click(screen.getByRole('button', { name: 'Apply dates' }))
+    await waitFor(() =>
+      expect(load).toHaveBeenLastCalledWith(
+        'owner-a',
+        expect.objectContaining({
+          period: 'custom',
+          range: { from: '2026-11-01', to: '2026-11-30' },
+        }),
+        expect.any(AbortSignal),
+      ),
+    )
+  })
+  it('reports data errors and supports retry', async () => {
+    const user = userEvent.setup()
+    load.mockRejectedValueOnce(new Error('Unable to load your report.'))
+    show()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unable to load your report.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Groceries')).toBeInTheDocument()
+  })
+  it('renders an empty report without inventing savings rates', async () => {
+    load.mockResolvedValueOnce({
+      ...snapshot,
+      current: { income: '0', expenses: '0', net: '0', count: 0 },
+      previous: null,
+      trend: [],
+      categories: [],
+    })
+    show()
+    expect(
+      await screen.findByText('No report rows for the selected period.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('N/A')).toBeInTheDocument()
+    expect(
+      screen.getByText('No expense categories with recorded activity.'),
+    ).toBeInTheDocument()
+  })
+})

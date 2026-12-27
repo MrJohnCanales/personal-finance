@@ -1,6 +1,6 @@
 # Personal Finance
 
-A private, mobile-first personal finance application for NIO and USD. Milestone 4 adds a live financial dashboard to transaction and category management and invitation-only authentication.
+A private, mobile-first personal finance application for NIO and USD. Milestone 5 adds detailed financial reports to the live dashboard, transaction and category management, and invitation-only authentication.
 
 ## Getting started
 
@@ -25,7 +25,7 @@ supabase status
 
 Set the local API URL and publishable (or legacy anon) key in .env.local. The versioned configuration enables authentication and the email provider with `auth.enabled = true` and `auth.email.enabled = true`. It disables public registration and anonymous sign-in with `auth.enable_signup = false` and `auth.enable_anonymous_sign_ins = false`. The initial migration creates profiles, categories and transactions. Use Studio's Authentication page to invite two dedicated local test accounts. View the invitation and recovery emails in the local mail capture UI listed by supabase status. Check migration history with `npx supabase migration list` while the local stack is running.
 
-Apply pending migrations to the running local database using `npx supabase migration up` (local by default). Migration `202612270002` adds the dashboard aggregation function and preserves existing records.
+Apply pending migrations to the running local database using `npx supabase migration up` (local by default). Migrations `202612270002` and `202612270003` add the dashboard and reports aggregation functions and preserve existing records.
 
 ### Hosted Supabase configuration
 
@@ -53,6 +53,7 @@ The templates use Site URL for the link origin, so configure it for the environm
 | npm run test:rls          | Test Data API isolation against local Supabase                        |
 | npm run test:transactions | Test transaction and category data access against local Supabase      |
 | npm run test:dashboard    | Test exact dashboard aggregates and RPC access against local Supabase |
+| npm run test:reports      | Test exact report aggregates and RPC access against local Supabase    |
 | npm run seed:demo         | Add labeled, repeatable demo records to both local test accounts      |
 | npm run build             | Production build in dist                                              |
 | npm run preview           | Preview production build locally                                      |
@@ -80,7 +81,7 @@ The application unit tests cover protected routing, sign-in, session restoration
 - React Router handles browser navigation, and TanStack Query provides server state. Auth identity changes clear its cache, including on logout. Future Cloudflare Pages deployment must preserve SPA route fallback.
 - shadcn/ui is manually initialized through components.json, CSS tokens, aliases and the class utility. Add components only as needed.
 
-Detailed reporting and PWA installation are reserved for later milestones.
+PWA installation is reserved for a later milestone. The dashboard and reports share date-period controls and exact monetary formatting utilities.
 
 ## Transactions and categories
 
@@ -111,6 +112,20 @@ With both disposable test accounts configured in `.env.test.local`, run `npm run
 Run `npm run test:dashboard` against the migrated local stack. It checks exact totals beyond the JavaScript safe-integer range, opening and closing balances, date boundaries, separate currencies, category totals, timeline and recent rows, and unauthenticated and cross-account RPC rejection. The temporary verification records are removed, leaving seeded demo records intact.
 
 Milestone 4 verification passed all three live API suites, 40 unit and component tests, ESLint, formatting, TypeScript and the production build. Both versioned migrations are applied locally. The demo seed created 13 categories and 108 transactions in each disposable account; a repeat run added zero duplicates. An isolated headless Chrome check verified sign-in, seeded chart rendering, currency selection, 375px and 1440px layouts without horizontal overflow, dark appearance, quick transaction entry and logout. The production build retains a non-blocking main-chunk size warning. Interactive keyboard and physical-device checks remain manual.
+
+## Reports
+
+Reports show income, expenses, net balance for the selected period, savings rate, income and expense category shares, and detailed monthly or yearly trends. Select NIO or USD and use the same date presets as the dashboard. Net balance in a report is income minus expenses for the selected period. Savings rate is this net balance divided by income, and is unavailable when income is zero. Percentages are calculated using BigInt and rounded to two decimal places only for display.
+
+The period comparison uses the corresponding previous month-to-date or year-to-date period, the full previous calendar month for Last month, and the immediately preceding equal-length date range for a custom selection. All time has no prior-period comparison. Income and expense changes are expressed as monetary differences and percentage changes when their prior totals are positive. Savings rate change is shown in percentage points. Trend tables and charts group recorded activity by month or year; periods with no activity are omitted.
+
+The read-only `report_snapshot` database function returns exact decimal strings for one currency, requested dates and grouping, including a validated non-overlapping previous range when applicable. It requires the authenticated caller to match the requested owner, uses invoker privileges, and retains the existing RLS controls. The transaction query-key prefix invalidates reports following transaction mutations and category renames. Report and dashboard totals are derived from transactions and checked for consistency by `npm run test:reports`.
+
+Milestone 5 verification passed all four live API suites, 49 unit and component tests, ESLint, formatting, TypeScript and the production build. All three versioned migrations are applied locally. An isolated headless Chrome check verified sign-in, seeded reports and chart rendering, 375px and 1440px layouts without horizontal page overflow, comparison, currency, yearly grouping and all-time filters, dark appearance and logout. The main-chunk size warning remains non-blocking. Interactive keyboard and physical-device checks remain manual.
+
+## Pending localization objective
+
+Prioritize English (`en`) and Spanish (`es`) before implementing additional financial features. A separately approved localization milestone will establish translation catalogs and a persistent Settings language selector; cover navigation, authentication, forms, validation, error and empty states, dashboard, reports and chart labels; set the document language and localize accessible names and plurals. Dates, decimal input, monetary amounts and percentages must follow the selected locale while preserving exact minor units and distinct NIO/USD currency codes. User-defined category names, transaction descriptions and database identifiers remain original text. Plan invitation and recovery email localization as part of the authentication workflow. Test both languages against mobile and desktop layouts and keyboard navigation. Shared date-period controls and money utilities provide central extension points for this work. English remains the current interface language.
 
 ## Security and financial data
 
