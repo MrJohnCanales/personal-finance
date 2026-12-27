@@ -2,7 +2,6 @@ import {
   ArrowLeftRight,
   ChartNoAxesCombined,
   LayoutDashboard,
-  LogIn,
   Settings,
   Wallet,
 } from 'lucide-react'
@@ -36,13 +35,6 @@ export function AppShell() {
             </span>
             Personal Finance
           </Link>
-          <Link
-            to="/login"
-            aria-label="Sign in"
-            className="rounded-lg p-2 text-muted-foreground hover:bg-muted md:hidden"
-          >
-            <LogIn size={20} />
-          </Link>
         </header>
         <nav
           aria-label="Main navigation"
@@ -65,13 +57,6 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
-        <Link
-          to="/login"
-          className="mt-auto hidden items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-muted-foreground hover:bg-muted md:flex"
-        >
-          <LogIn size={20} aria-hidden="true" />
-          Sign in
-        </Link>
       </aside>
       <main
         id="main-content"

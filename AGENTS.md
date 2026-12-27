@@ -12,8 +12,8 @@
 
 ## Milestones
 
-1. Foundation (current).
-2. Database and authentication.
+1. Foundation (completed).
+2. Database and authentication (current).
 3. Transactions and categories.
 4. Dashboard.
 5. Reports.
