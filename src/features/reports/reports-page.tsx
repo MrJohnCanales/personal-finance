@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDownLeft, ArrowUpRight, Wallet, Percent } from 'lucide-react'
@@ -9,7 +10,6 @@ import { FinancialPeriod } from '@/components/layout/financial-period'
 import { useAuth } from '@/features/auth/auth-context'
 import { currencies } from '@/features/transactions/transaction-domain'
 import { presetRange } from '@/lib/financial-period'
-import { formatMoney } from '@/lib/money'
 import {
   previousRange,
   savingsRate,
@@ -31,29 +31,30 @@ const ReportTrendChart = lazy(() =>
 )
 
 function ReportSummary({ report }: { report: ReportSnapshot }) {
+  const { t, money, language, count } = useLocale()
   const { current, currency } = report
   const metrics = [
     {
-      label: 'Total income',
-      value: formatMoney(current.income, currency),
+      label: t('Total income'),
+      value: money(current.income, currency),
       icon: ArrowDownLeft,
       color: 'text-primary',
     },
     {
-      label: 'Total expenses',
-      value: formatMoney(current.expenses, currency),
+      label: t('Total expenses'),
+      value: money(current.expenses, currency),
       icon: ArrowUpRight,
       color: 'text-destructive',
     },
     {
-      label: 'Period net balance',
-      value: formatMoney(current.net, currency),
+      label: t('Period net balance'),
+      value: money(current.net, currency),
       icon: Wallet,
       color: BigInt(current.net) < 0n ? 'text-destructive' : 'text-primary',
     },
     {
-      label: 'Savings rate',
-      value: savingsRate(current) ?? 'N/A',
+      label: t('Savings rate'),
+      value: savingsRate(current, language) ?? 'N/A',
       icon: Percent,
       color: 'text-primary',
     },
@@ -78,15 +79,17 @@ function ReportSummary({ report }: { report: ReportSnapshot }) {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        {current.count} {current.count === 1 ? 'transaction' : 'transactions'}{' '}
-        in the selected period. Savings rate is period net balance divided by
-        income; it is unavailable when income is zero.
+        {count(current.count, true)}.{' '}
+        {t(
+          'Savings rate is period net balance divided by income; it is unavailable when income is zero.',
+        )}
       </p>
     </div>
   )
 }
 
 function Reports({ owner }: { owner: string }) {
+  const { t } = useLocale()
   const [selection, setSelection] = useState<ReportSelection>(() => ({
     range: presetRange('this-month'),
     period: 'this-month',
@@ -102,30 +105,30 @@ function Reports({ owner }: { owner: string }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeading
-          title="Reports"
-          description="Review financial activity and spending trends."
+          title={t('Reports')}
+          description={t('Review financial activity and spending trends.')}
         />
         <Link
           to="/transactions"
           className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
         >
-          View transactions
+          {t('View transactions')}
         </Link>
       </div>
       <FinancialPeriod
         range={selection.range}
         label="Report period"
-        ariaLabel="Report period"
+        ariaLabel={t('Report period')}
         onChange={(range, period) =>
           setSelection((current) => ({ ...current, range, period }))
         }
       />
       <Card className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2">
-          <p className="text-sm font-medium">Currency</p>
+          <p className="text-sm font-medium">{t('Currency')}</p>
           <div
             role="group"
-            aria-label="Report currency"
+            aria-label={t('Report currency')}
             className="flex gap-1 rounded-lg border border-border p-1"
           >
             {currencies.map((code) => (
@@ -144,7 +147,7 @@ function Reports({ owner }: { owner: string }) {
           </div>
         </div>
         <label className="block min-w-0 space-y-1.5 text-sm font-medium">
-          <span>Trend grouping</span>
+          <span>{t('Trend grouping')}</span>
           <select
             className={inputClass}
             value={selection.granularity}
@@ -156,8 +159,8 @@ function Reports({ owner }: { owner: string }) {
                 setSelection((current) => ({ ...current, granularity: value }))
             }}
           >
-            <option value="month">Monthly</option>
-            <option value="year">Yearly</option>
+            <option value="month">{t('Monthly')}</option>
+            <option value="year">{t('Yearly')}</option>
           </select>
         </label>
       </Card>
@@ -166,7 +169,7 @@ function Reports({ owner }: { owner: string }) {
           role="status"
           className="py-10 text-center text-sm text-muted-foreground"
         >
-          Loading your financial report...
+          {t('Loading your financial report...')}
         </Card>
       ) : query.isError ? (
         <ErrorNotice
@@ -178,7 +181,7 @@ function Reports({ owner }: { owner: string }) {
           <ReportSummary report={query.data} />
           <ComparisonTable report={query.data} previousRange={comparison} />
           <Suspense
-            fallback={<Card role="status">Loading report chart...</Card>}
+            fallback={<Card role="status">{t('Loading report chart...')}</Card>}
           >
             <ReportTrendChart report={query.data} />
           </Suspense>

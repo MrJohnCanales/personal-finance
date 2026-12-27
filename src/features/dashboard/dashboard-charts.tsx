@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import {
   Bar,
   BarChart,
@@ -13,8 +14,6 @@ import { Card } from '@/components/ui/card'
 import type { Currency } from '@/lib/database.types'
 import {
   chartDate,
-  chartLabel,
-  formatMoney,
   type DashboardSnapshot,
   type DateRange,
 } from './dashboard-domain'
@@ -22,12 +21,6 @@ import {
 const incomeColor = 'var(--primary)'
 const expenseColor = 'var(--destructive)'
 const tickStyle = { fill: 'var(--muted-foreground)', fontSize: 11 }
-const tickFormat = (value: number) =>
-  new Intl.NumberFormat('en', {
-    notation: 'compact',
-    maximumFractionDigits: 1,
-  }).format(value / 100)
-
 type Point = DashboardSnapshot['timeline'][number]
 
 // Recharts requires numeric coordinates. The original text amounts are retained
@@ -49,15 +42,22 @@ function ExactTooltip({
   point: Point
   balanceOnly?: boolean
 }) {
+  const { t, money, date } = useLocale()
   return (
     <div className="rounded-lg border border-border bg-card p-3 text-xs shadow-md">
-      <p className="mb-1 font-semibold">{point.date}</p>
+      <p className="mb-1 font-semibold">{date(point.date)}</p>
       {balanceOnly ? (
-        <p>Balance {formatMoney(point.balance, point.currency)}</p>
+        <p>
+          {t('Balance')} {money(point.balance, point.currency)}
+        </p>
       ) : (
         <>
-          <p>Income {formatMoney(point.income, point.currency)}</p>
-          <p>Expenses {formatMoney(point.expenses, point.currency)}</p>
+          <p>
+            {t('Income')} {money(point.income, point.currency)}
+          </p>
+          <p>
+            {t('Expenses')} {money(point.expenses, point.currency)}
+          </p>
         </>
       )}
     </div>
@@ -81,6 +81,12 @@ export function DashboardCharts({
   currency: Currency
   range: DateRange
 }) {
+  const { t, money, date, chartLabel, locale } = useLocale()
+  const tickFormat = (value: number) =>
+    new Intl.NumberFormat(locale, {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(value / 100)
   const points = snapshot.timeline.filter(
     (point) => point.currency === currency,
   )
@@ -122,15 +128,16 @@ export function DashboardCharts({
       <div className="grid gap-5 xl:grid-cols-2">
         <Card className="min-w-0 space-y-4">
           <div>
-            <h2 className="font-semibold">Income vs expenses</h2>
+            <h2 className="font-semibold">{t('Income vs expenses')}</h2>
             <p className="text-xs text-muted-foreground">
               {currency} ·{' '}
-              {snapshot.granularity === 'day'
-                ? 'Daily'
-                : snapshot.granularity === 'month'
-                  ? 'Monthly'
-                  : 'Yearly'}{' '}
-              activity
+              {t(
+                snapshot.granularity === 'day'
+                  ? 'Daily activity'
+                  : snapshot.granularity === 'month'
+                    ? 'Monthly activity'
+                    : 'Yearly activity',
+              )}
             </p>
           </div>
           {plot.length ? (
@@ -138,11 +145,11 @@ export function DashboardCharts({
               <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
                 <span className="flex items-center gap-2">
                   <span className="size-2.5 rounded-sm bg-primary" />
-                  Income
+                  {t('Income')}
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="size-2.5 rounded-sm bg-destructive" />
-                  Expenses
+                  {t('Expenses')}
                 </span>
               </div>
               <ResponsiveContainer width="100%" height={250} minWidth={0}>
@@ -180,7 +187,7 @@ export function DashboardCharts({
                   />
                   <Bar
                     dataKey="incomePlot"
-                    name="Income"
+                    name={t('Income')}
                     fill={incomeColor}
                     radius={[4, 4, 0, 0]}
                     isAnimationActive={false}
@@ -188,7 +195,7 @@ export function DashboardCharts({
                   />
                   <Bar
                     dataKey="expensePlot"
-                    name="Expenses"
+                    name={t('Expenses')}
                     fill={expenseColor}
                     radius={[4, 4, 0, 0]}
                     isAnimationActive={false}
@@ -198,20 +205,22 @@ export function DashboardCharts({
               </ResponsiveContainer>
             </>
           ) : (
-            <EmptyChart message="No income or expenses in this period." />
+            <EmptyChart message={t('No income or expenses in this period.')} />
           )}
         </Card>
         <Card className="min-w-0 space-y-4">
           <div>
-            <h2 className="font-semibold">Balance over time</h2>
+            <h2 className="font-semibold">{t('Balance over time')}</h2>
             <p className="text-xs text-muted-foreground">
-              {currency} · Cumulative recorded balance
+              {currency} · {t('Cumulative recorded balance')}
             </p>
           </div>
           {balancePoints.length ? (
             <>
               <p className="text-xs text-muted-foreground">
-                Opening balance {formatMoney(summary.opening, currency)}
+                {t('Opening balance {amount}', {
+                  amount: money(summary.opening, currency),
+                })}
               </p>
               <ResponsiveContainer width="100%" height={250} minWidth={0}>
                 <LineChart
@@ -254,7 +263,7 @@ export function DashboardCharts({
                   />
                   <Line
                     dataKey="balancePlot"
-                    name="Balance"
+                    name={t('Balance')}
                     type="stepAfter"
                     stroke={incomeColor}
                     strokeWidth={2.5}
@@ -266,7 +275,7 @@ export function DashboardCharts({
               </ResponsiveContainer>
             </>
           ) : (
-            <EmptyChart message="No recorded balance for this period." />
+            <EmptyChart message={t('No recorded balance for this period.')} />
           )}
         </Card>
       </div>
@@ -274,23 +283,23 @@ export function DashboardCharts({
         <Card className="min-w-0">
           <details>
             <summary className="cursor-pointer text-sm font-semibold">
-              View exact chart values
+              {t('View exact chart values')}
             </summary>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left text-sm tabular-nums">
                 <thead className="text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" className="p-2">
-                      Period end
+                      {t('Period end')}
                     </th>
                     <th scope="col" className="p-2">
-                      Income
+                      {t('Income')}
                     </th>
                     <th scope="col" className="p-2">
-                      Expenses
+                      {t('Expenses')}
                     </th>
                     <th scope="col" className="p-2">
-                      Balance
+                      {t('Balance')}
                     </th>
                   </tr>
                 </thead>
@@ -301,16 +310,16 @@ export function DashboardCharts({
                         scope="row"
                         className="p-2 font-medium whitespace-nowrap"
                       >
-                        {point.date}
+                        {date(point.date)}
                       </th>
                       <td className="p-2 whitespace-nowrap">
-                        {formatMoney(point.income, currency)}
+                        {money(point.income, currency)}
                       </td>
                       <td className="p-2 whitespace-nowrap">
-                        {formatMoney(point.expenses, currency)}
+                        {money(point.expenses, currency)}
                       </td>
                       <td className="p-2 whitespace-nowrap">
-                        {formatMoney(point.balance, currency)}
+                        {money(point.balance, currency)}
                       </td>
                     </tr>
                   ))}
@@ -323,13 +332,13 @@ export function DashboardCharts({
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="font-semibold">Expenses by category</h2>
+            <h2 className="font-semibold">{t('Expenses by category')}</h2>
             <p className="text-xs text-muted-foreground">
-              {currency} · Selected period
+              {currency} · {t('Selected period')}
             </p>
           </div>
           <p className="text-sm font-semibold tabular-nums">
-            {formatMoney(summary.expenses, currency)}
+            {money(summary.expenses, currency)}
           </p>
         </div>
         {categories.length ? (
@@ -344,7 +353,7 @@ export function DashboardCharts({
                       {category.name}
                     </span>
                     <span className="break-all font-semibold tabular-nums">
-                      {formatMoney(category.amount, currency)}
+                      {money(category.amount, currency)}
                     </span>
                   </div>
                   <div
@@ -361,7 +370,9 @@ export function DashboardCharts({
             })}
           </ul>
         ) : (
-          <EmptyChart message="No expense categories with activity in this period." />
+          <EmptyChart
+            message={t('No expense categories with activity in this period.')}
+          />
         )}
       </Card>
     </div>

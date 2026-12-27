@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Search } from 'lucide-react'
@@ -17,6 +18,7 @@ export function TransactionFilters({
   categories: Category[]
   onApply: (values: Filters) => void
 }) {
+  const { t, kindLabel } = useLocale()
   const {
     register,
     handleSubmit,
@@ -29,53 +31,53 @@ export function TransactionFilters({
   return (
     <Card>
       <form onSubmit={handleSubmit(onApply)} className="space-y-4" noValidate>
-        <h2 className="font-semibold">Filter transactions</h2>
+        <h2 className="font-semibold">{t('Filter transactions')}</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Search description" error={errors.search?.message}>
+          <Field label={t('Search description')} error={errors.search?.message}>
             <input
               {...register('search')}
               type="search"
               maxLength={500}
               className={inputClass}
-              placeholder="Search transactions"
+              placeholder={t('Search transactions')}
             />
           </Field>
-          <Field label="Transaction type">
+          <Field label={t('Transaction type')}>
             <select {...register('kind')} className={inputClass}>
-              <option value="">All types</option>
-              <option value="income">Income</option>
-              <option value="expense">Expense</option>
+              <option value="">{t('All types')}</option>
+              <option value="income">{t('Income')}</option>
+              <option value="expense">{t('Expense')}</option>
             </select>
           </Field>
-          <Field label="Currency">
+          <Field label={t('Currency')}>
             <select {...register('currency')} className={inputClass}>
-              <option value="">All currencies</option>
+              <option value="">{t('All currencies')}</option>
               <option>NIO</option>
               <option>USD</option>
             </select>
           </Field>
-          <Field label="Category filter">
+          <Field label={t('Category filter')}>
             <select {...register('category')} className={inputClass}>
-              <option value="">All categories</option>
+              <option value="">{t('All categories')}</option>
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>
-                  {category.name} ({category.kind})
+                  {category.name} ({kindLabel(category.kind)})
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="From date" error={errors.from?.message}>
+          <Field label={t('From date')} error={errors.from?.message}>
             <input type="date" {...register('from')} className={inputClass} />
           </Field>
-          <Field label="To date" error={errors.to?.message}>
+          <Field label={t('To date')} error={errors.to?.message}>
             <input type="date" {...register('to')} className={inputClass} />
           </Field>
-          <Field label="Sort by">
+          <Field label={t('Sort by')}>
             <select {...register('sort')} className={inputClass}>
-              <option value="newest">Newest date</option>
-              <option value="oldest">Oldest date</option>
-              <option value="highest">Highest amount by currency</option>
-              <option value="lowest">Lowest amount by currency</option>
+              <option value="newest">{t('Newest date')}</option>
+              <option value="oldest">{t('Oldest date')}</option>
+              <option value="highest">{t('Highest amount by currency')}</option>
+              <option value="lowest">{t('Lowest amount by currency')}</option>
             </select>
           </Field>
         </div>
@@ -86,10 +88,10 @@ export function TransactionFilters({
               onApply({ ...defaultFilters })
             }}
           >
-            Clear filters
+            {t('Clear filters')}
           </Button>
           <Button variant="primary" type="submit">
-            <Search size={16} aria-hidden="true" /> Apply filters
+            <Search size={16} aria-hidden="true" /> {t('Apply filters')}
           </Button>
         </div>
       </form>

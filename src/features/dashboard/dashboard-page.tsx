@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -16,7 +17,6 @@ import { currencies } from '@/features/transactions/transaction-domain'
 import type { Currency } from '@/lib/database.types'
 import { dashboardKey, loadDashboard } from './dashboard-data'
 import {
-  formatMoney,
   presetRange,
   type DashboardSummary,
   type DashboardSnapshot,
@@ -36,6 +36,7 @@ function CurrencySummary({
   summary: DashboardSummary
   to: string
 }) {
+  const { t, money, date, count } = useLocale()
   return (
     <Card className="min-w-0 space-y-5">
       <div className="flex items-center justify-between gap-2">
@@ -46,17 +47,23 @@ function CurrencySummary({
           <h2 className="font-semibold">{summary.currency}</h2>
         </div>
         <span className="text-xs text-muted-foreground">
-          {summary.currency === 'NIO' ? 'Nicaraguan córdoba' : 'US dollar'}
+          {summary.currency === 'NIO'
+            ? t('Nicaraguan córdoba')
+            : t('US dollar')}
         </span>
       </div>
       <div>
-        <p className="text-sm text-muted-foreground">Available balance</p>
+        <p className="text-sm text-muted-foreground">
+          {t('Available balance')}
+        </p>
         <p
           className={`mt-1 break-all text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl ${BigInt(summary.balance) < 0n ? 'text-destructive' : 'text-foreground'}`}
         >
-          {formatMoney(summary.balance, summary.currency)}
+          {money(summary.balance, summary.currency)}
         </p>
-        <p className="mt-1 text-xs text-muted-foreground">As of {to}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {t('As of {date}', { date: date(to) })}
+        </p>
       </div>
       <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
         <div className="min-w-0">
@@ -66,10 +73,10 @@ function CurrencySummary({
               aria-hidden="true"
               className="text-primary"
             />{' '}
-            Total income
+            {t('Total income')}
           </p>
           <p className="mt-1 break-all font-semibold tabular-nums">
-            {formatMoney(summary.income, summary.currency)}
+            {money(summary.income, summary.currency)}
           </p>
         </div>
         <div className="min-w-0">
@@ -79,36 +86,36 @@ function CurrencySummary({
               aria-hidden="true"
               className="text-destructive"
             />{' '}
-            Total expenses
+            {t('Total expenses')}
           </p>
           <p className="mt-1 break-all font-semibold tabular-nums">
-            {formatMoney(summary.expenses, summary.currency)}
+            {money(summary.expenses, summary.currency)}
           </p>
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        {summary.count} {summary.count === 1 ? 'transaction' : 'transactions'}{' '}
-        in the selected period
+        {count(summary.count, true)}
       </p>
     </Card>
   )
 }
 
 function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
+  const { t, money, date } = useLocale()
   return (
     <Card className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Recent transactions</h2>
+          <h2 className="font-semibold">{t('Recent transactions')}</h2>
           <p className="text-xs text-muted-foreground">
-            Latest five in the selected period
+            {t('Latest five in the selected period')}
           </p>
         </div>
         <Link
           to="/transactions"
           className="text-sm font-semibold text-primary hover:underline"
         >
-          View all
+          {t('View all')}
         </Link>
       </div>
       {rows.length ? (
@@ -131,14 +138,14 @@ function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
                     {row.description || row.category}
                   </p>
                   <p className="break-words text-xs text-muted-foreground">
-                    {row.category} · {row.date}
+                    {row.category} · {date(row.date)}
                   </p>
                 </div>
                 <p
                   className={`ml-auto break-all text-right text-sm font-semibold tabular-nums ${income ? 'text-primary' : 'text-foreground'}`}
                 >
                   {income ? '+' : '−'}
-                  {formatMoney(row.amount, row.currency)}
+                  {money(row.amount, row.currency)}
                 </p>
               </li>
             )
@@ -151,12 +158,12 @@ function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
             className="text-muted-foreground"
             aria-hidden="true"
           />
-          <p className="font-medium">No transactions in this period</p>
+          <p className="font-medium">{t('No transactions in this period')}</p>
           <Link
             to="/transactions?new=1"
             className="text-sm text-primary hover:underline"
           >
-            Record a transaction
+            {t('Record a transaction')}
           </Link>
         </div>
       )}
@@ -165,6 +172,7 @@ function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
 }
 
 function Dashboard({ owner }: { owner: string }) {
+  const { t } = useLocale()
   const [range, setRange] = useState<DateRange>(() => presetRange('this-month'))
   const [currency, setCurrency] = useState<Currency>('NIO')
   const query = useQuery({
@@ -175,27 +183,27 @@ function Dashboard({ owner }: { owner: string }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeading
-          title="Dashboard"
-          description="An overview of your personal finances."
+          title={t('Dashboard')}
+          description={t('An overview of your personal finances.')}
         />
         <Link
           to="/transactions?new=1"
           className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
         >
-          <Plus size={18} aria-hidden="true" /> New transaction
+          <Plus size={18} aria-hidden="true" /> {t('New transaction')}
         </Link>
       </div>
       <FinancialPeriod
         range={range}
         onChange={setRange}
-        ariaLabel="Dashboard period"
+        ariaLabel={t('Dashboard period')}
       />
       {query.isPending ? (
         <Card
           role="status"
           className="py-10 text-center text-sm text-muted-foreground"
         >
-          Loading your financial overview...
+          {t('Loading your financial overview...')}
         </Card>
       ) : query.isError ? (
         <ErrorNotice
@@ -214,14 +222,15 @@ function Dashboard({ owner }: { owner: string }) {
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
-            Balances reflect all recorded activity through the end date. Income
-            and expenses reflect the selected period.
+            {t(
+              'Balances reflect all recorded activity through the end date. Income and expenses reflect the selected period.',
+            )}
           </p>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">Financial activity</h2>
+            <h2 className="text-lg font-semibold">{t('Financial activity')}</h2>
             <div
               role="group"
-              aria-label="Chart currency"
+              aria-label={t('Chart currency')}
               className="flex gap-1 rounded-lg border border-border bg-card p-1"
             >
               {currencies.map((code) => (
@@ -240,7 +249,7 @@ function Dashboard({ owner }: { owner: string }) {
           <Suspense
             fallback={
               <Card role="status" className="text-sm text-muted-foreground">
-                Loading charts...
+                {t('Loading charts...')}
               </Card>
             }
           >

@@ -10,7 +10,8 @@ import {
 } from 'date-fns'
 import { z } from 'zod'
 import type { Currency } from '@/lib/database.types'
-import { decimalAmount } from '@/lib/money'
+import { displayAmount } from '@/lib/money'
+import type { Language } from '@/lib/i18n'
 import type { DateRange, Period } from '@/lib/financial-period'
 
 export const granularities = ['month', 'year'] as const
@@ -95,18 +96,22 @@ export function percentBasisPoints(
 export function formatPercent(
   numerator: bigint,
   denominator: bigint,
+  language: Language = 'en',
 ): string | null {
   const basisPoints = percentBasisPoints(numerator, denominator)
-  return basisPoints === null ? null : `${decimalAmount(basisPoints)}%`
+  return basisPoints === null
+    ? null
+    : `${displayAmount(basisPoints, language)}%`
 }
 
-export function savingsRate(totals: ReportTotals) {
-  return formatPercent(BigInt(totals.net), BigInt(totals.income))
+export function savingsRate(totals: ReportTotals, language: Language = 'en') {
+  return formatPercent(BigInt(totals.net), BigInt(totals.income), language)
 }
 
 export function savingsRateChange(
   current: ReportTotals,
   previous: ReportTotals,
+  language: Language = 'en',
 ) {
   const currentIncome = BigInt(current.income)
   const previousIncome = BigInt(previous.income)
@@ -116,5 +121,5 @@ export function savingsRateChange(
   const change = percentBasisPoints(numerator, currentIncome * previousIncome)
   return change === null
     ? null
-    : `${change > 0n ? '+' : ''}${decimalAmount(change)} pp`
+    : `${change > 0n ? '+' : ''}${displayAmount(change, language)} pp`
 }

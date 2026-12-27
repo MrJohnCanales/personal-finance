@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { useForm } from 'react-hook-form'
@@ -10,6 +11,7 @@ import { authButtonClass, authInputClass } from './auth-styles'
 import { passwordSchema } from './auth-schemas'
 
 export function UpdatePasswordPage() {
+  const { t, validation, error: localizedError } = useLocale()
   const { session, loading } = useAuth()
   const navigate = useNavigate()
   const [message, setMessage] = useState('')
@@ -22,8 +24,8 @@ export function UpdatePasswordPage() {
   })
   if (loading)
     return (
-      <AuthLayout title="Choose a password">
-        <p role="status">Checking session...</p>
+      <AuthLayout title={t('Choose a password')}>
+        <p role="status">{t('Checking session...')}</p>
       </AuthLayout>
     )
   if (!session) return <Navigate to="/login" replace />
@@ -44,13 +46,13 @@ export function UpdatePasswordPage() {
     }
   })
   return (
-    <AuthLayout title="Choose a password">
+    <AuthLayout title={t('Choose a password')}>
       <p className="text-sm text-muted-foreground">
-        Use at least 12 characters.
+        {t('Use at least 12 characters.')}
       </p>
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block space-y-1 text-sm font-medium">
-          New password
+          {t('New password')}
           <input
             {...register('password')}
             type="password"
@@ -61,11 +63,11 @@ export function UpdatePasswordPage() {
         </label>
         {errors.password && (
           <p role="alert" className="text-sm text-destructive">
-            {errors.password.message}
+            {validation(errors.password.message ?? 'Check the value entered.')}
           </p>
         )}
         <label className="block space-y-1 text-sm font-medium">
-          Confirm password
+          {t('Confirm password')}
           <input
             {...register('confirmPassword')}
             type="password"
@@ -76,23 +78,25 @@ export function UpdatePasswordPage() {
         </label>
         {errors.confirmPassword && (
           <p role="alert" className="text-sm text-destructive">
-            {errors.confirmPassword.message}
+            {validation(
+              errors.confirmPassword.message ?? 'Check the value entered.',
+            )}
           </p>
         )}
         {message && (
           <p role="alert" className="text-sm text-destructive">
-            {message}
+            {localizedError(message)}
           </p>
         )}
         <button className={authButtonClass} disabled={isSubmitting}>
-          {isSubmitting ? 'Saving...' : 'Save password'}
+          {isSubmitting ? t('Saving...') : t('Save password')}
         </button>
       </form>
       <Link
         to="/"
         className="block text-center text-sm font-medium text-primary"
       >
-        Return to dashboard
+        {t('Return to dashboard')}
       </Link>
     </AuthLayout>
   )

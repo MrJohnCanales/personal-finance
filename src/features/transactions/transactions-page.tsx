@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -23,7 +24,6 @@ import {
 } from './transaction-data'
 import {
   defaultFilters,
-  displayAmount,
   pageSize,
   type Filters,
   type Transaction,
@@ -32,6 +32,14 @@ import { TransactionForm } from './transaction-form'
 import { TransactionFilters } from './transaction-filters'
 
 function TransactionManager({ owner }: { owner: string }) {
+  const {
+    t,
+    money,
+    date,
+    kindLabel,
+    count: transactionCount,
+    number,
+  } = useLocale()
   const queryClient = useQueryClient()
   const [filters, setFilters] = useState<Filters>({ ...defaultFilters })
   const [page, setPage] = useState(0)
@@ -63,22 +71,22 @@ function TransactionManager({ owner }: { owner: string }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeading
-          title="Transactions"
-          description="Track income and expenses in NIO and USD."
+          title={t('Transactions')}
+          description={t('Track income and expenses in NIO and USD.')}
         />
         <div className="flex flex-wrap gap-2">
           <Link
             to="/transactions/categories"
             className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
           >
-            <Tags size={18} aria-hidden="true" /> Categories
+            <Tags size={18} aria-hidden="true" /> {t('Categories')}
           </Link>
           <Button
             variant="primary"
             disabled={busy || !categories.data?.length}
             onClick={() => setEditing('new')}
           >
-            <Plus size={18} aria-hidden="true" /> New transaction
+            <Plus size={18} aria-hidden="true" /> {t('New transaction')}
           </Button>
         </div>
       </div>
@@ -90,22 +98,22 @@ function TransactionManager({ owner }: { owner: string }) {
       )}
       {categories.isPending && (
         <p role="status" className="text-sm text-muted-foreground">
-          Loading categories...
+          {t('Loading categories...')}
         </p>
       )}
       {categories.isSuccess && !categories.data.length && (
         <Card className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-semibold">Create your first category</h2>
+            <h2 className="font-semibold">{t('Create your first category')}</h2>
             <p className="text-sm text-muted-foreground">
-              Categories are required to record income or expenses.
+              {t('Categories are required to record income or expenses.')}
             </p>
           </div>
           <Link
             to="/transactions/categories"
             className="min-h-11 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"
           >
-            Manage categories
+            {t('Manage categories')}
           </Link>
         </Card>
       )}
@@ -127,11 +135,13 @@ function TransactionManager({ owner }: { owner: string }) {
       )}
       {deleting && (
         <Card className="space-y-3 border-destructive/40">
-          <h2 className="font-semibold">Delete transaction?</h2>
+          <h2 className="font-semibold">{t('Delete transaction?')}</h2>
           <p className="text-sm text-muted-foreground">
-            Delete the {deleting.currency}{' '}
-            {displayAmount(deleting.amount_minor)} {deleting.kind} dated{' '}
-            {deleting.transaction_date}?
+            {t('Delete the {amount} {kind} dated {date}?', {
+              amount: money(deleting.amount_minor, deleting.currency),
+              kind: kindLabel(deleting.kind),
+              date: date(deleting.transaction_date),
+            })}
           </p>
           {remove.isError && <ErrorNotice message={remove.error.message} />}
           <div className="flex flex-wrap gap-2">
@@ -140,14 +150,14 @@ function TransactionManager({ owner }: { owner: string }) {
               disabled={remove.isPending}
               onClick={() => setDeleting(null)}
             >
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button
               variant="danger"
               disabled={remove.isPending}
               onClick={() => remove.mutate(deleting.id)}
             >
-              {remove.isPending ? 'Deleting...' : 'Confirm delete'}
+              {remove.isPending ? t('Deleting...') : t('Confirm delete')}
             </Button>
           </div>
         </Card>
@@ -161,10 +171,10 @@ function TransactionManager({ owner }: { owner: string }) {
       />
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Transaction history</h2>
+          <h2 className="font-semibold">{t('Transaction history')}</h2>
           {transactions.isSuccess && (
             <p role="status" className="text-sm text-muted-foreground">
-              {count} {count === 1 ? 'transaction' : 'transactions'}
+              {transactionCount(count)}
             </p>
           )}
         </div>
@@ -173,7 +183,7 @@ function TransactionManager({ owner }: { owner: string }) {
             role="status"
             className="py-8 text-center text-sm text-muted-foreground"
           >
-            Loading transactions...
+            {t('Loading transactions...')}
           </p>
         ) : transactions.isError ? (
           <ErrorNotice
@@ -202,25 +212,33 @@ function TransactionManager({ owner }: { owner: string }) {
                     <p className="break-words font-medium">
                       {transaction.description ||
                         category?.name ||
-                        'Transaction'}
+                        t('Transaction')}
                     </p>
                     <p className="break-words text-xs text-muted-foreground">
-                      {category?.name ?? 'Category'} ·{' '}
-                      {transaction.transaction_date} ·{' '}
-                      <span className="capitalize">{transaction.kind}</span>
+                      {category?.name ?? t('Category')} ·{' '}
+                      {date(transaction.transaction_date)} ·{' '}
+                      <span>{kindLabel(transaction.kind)}</span>
                     </p>
                   </div>
                   <p
                     className={`col-start-2 break-all font-semibold tabular-nums lg:col-start-auto lg:text-right ${transaction.kind === 'income' ? 'text-primary' : 'text-foreground'}`}
                   >
                     {transaction.kind === 'income' ? '+' : '−'}
-                    {transaction.currency}{' '}
-                    {displayAmount(transaction.amount_minor)}
+                    {money(transaction.amount_minor, transaction.currency)}
                   </p>
                   <div className="col-start-2 flex gap-1 lg:col-start-auto">
                     <Button
                       className="px-2"
-                      aria-label={`Edit transaction dated ${transaction.transaction_date} for ${transaction.currency} ${displayAmount(transaction.amount_minor)}`}
+                      aria-label={t(
+                        'Edit transaction dated {date} for {amount}',
+                        {
+                          date: date(transaction.transaction_date),
+                          amount: money(
+                            transaction.amount_minor,
+                            transaction.currency,
+                          ),
+                        },
+                      )}
                       disabled={busy || !categories.data}
                       onClick={() => setEditing(transaction)}
                     >
@@ -229,7 +247,16 @@ function TransactionManager({ owner }: { owner: string }) {
                     <Button
                       className="px-2"
                       variant="danger"
-                      aria-label={`Delete transaction dated ${transaction.transaction_date} for ${transaction.currency} ${displayAmount(transaction.amount_minor)}`}
+                      aria-label={t(
+                        'Delete transaction dated {date} for {amount}',
+                        {
+                          date: date(transaction.transaction_date),
+                          amount: money(
+                            transaction.amount_minor,
+                            transaction.currency,
+                          ),
+                        },
+                      )}
                       disabled={busy}
                       onClick={() => {
                         remove.reset()
@@ -256,23 +283,26 @@ function TransactionManager({ owner }: { owner: string }) {
                   filters[key as keyof Filters] !==
                   defaultFilters[key as keyof Filters],
               )
-                ? 'No matching transactions'
-                : 'No transactions yet'}
+                ? t('No matching transactions')
+                : t('No transactions yet')}
             </h3>
             <p className="text-sm text-muted-foreground">
-              Add a transaction or adjust the filters.
+              {t('Add a transaction or adjust the filters.')}
             </p>
           </div>
         )}
         {(page > 0 || count > pageSize) && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <Button disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-              Previous
+              {t('Previous')}
             </Button>
             <span className="text-sm text-muted-foreground">
-              Page {page + 1}
-              {transactions.isSuccess &&
-                ` of ${Math.max(1, Math.ceil(count / pageSize))}`}
+              {transactions.isSuccess
+                ? t('Page {page} of {total}', {
+                    page: number(page + 1),
+                    total: number(Math.max(1, Math.ceil(count / pageSize))),
+                  })
+                : t('Page {page}', { page: number(page + 1) })}
             </span>
             <Button
               disabled={
@@ -280,7 +310,7 @@ function TransactionManager({ owner }: { owner: string }) {
               }
               onClick={() => setPage((p) => p + 1)}
             >
-              Next
+              {t('Next')}
             </Button>
           </div>
         )}

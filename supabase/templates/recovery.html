@@ -1,8 +1,21 @@
-<h1>Reset your Personal Finance password</h1>
-<p>Use the link below to choose a new password.</p>
-<p>
-  <a
-    href="{{ .SiteURL }}/auth/confirm#token_hash={{ .TokenHash }}&amp;type=recovery"
-    >Reset password</a
-  >
-</p>
+<section lang="en">
+  <h1>Reset your Personal Finance password</h1>
+  <p>Use the link below to choose a new password.</p>
+  <p>
+    <a
+      href="{{ .SiteURL }}/auth/confirm#token_hash={{ .TokenHash }}&amp;type=recovery&amp;lang=en"
+      >Reset password in English</a
+    >
+  </p>
+</section>
+<hr />
+<section lang="es">
+  <h1>Restablece tu contraseña de Finanzas personales</h1>
+  <p>Usa el enlace para elegir una nueva contraseña.</p>
+  <p>
+    <a
+      href="{{ .SiteURL }}/auth/confirm#token_hash={{ .TokenHash }}&amp;type=recovery&amp;lang=es"
+      >Restablecer contraseña en español</a
+    >
+  </p>
+</section>

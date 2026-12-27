@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from '@supabase/supabase-js'
 import { AuthContext } from '@/features/auth/auth-context'
+import { LocaleProvider } from '@/app/locale-provider'
 import { ReportsPage } from '@/features/reports/reports-page'
 import { presetRange } from '@/lib/financial-period'
 import type {
@@ -89,7 +90,9 @@ function show() {
         <AuthContext.Provider
           value={{ session, configured: true, loading: false }}
         >
-          <ReportsPage />
+          <LocaleProvider>
+            <ReportsPage />
+          </LocaleProvider>
         </AuthContext.Provider>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -109,6 +112,21 @@ beforeEach(() => {
 })
 
 describe('Reports view', () => {
+  it('localizes report headings, grouping, percentages and error messages while preserving financial values and category names', async () => {
+    localStorage.setItem('personal-finance-language', 'es')
+    show()
+    expect(
+      await screen.findByRole('heading', { name: 'Comparación de períodos' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Detalles del informe mensual' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Groceries')).toBeInTheDocument()
+    expect(screen.getByText('100.00% de los gastos')).toBeInTheDocument()
+    expect(
+      screen.getAllByText('NIO 180,143,985,094,819.82').length,
+    ).toBeGreaterThan(0)
+  })
   it('renders exact summaries, comparison, category shares and report details', async () => {
     show()
     expect(

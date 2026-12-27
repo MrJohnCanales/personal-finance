@@ -1,3 +1,4 @@
+import { useLocale } from '@/app/locale-context'
 import {
   ArrowLeftRight,
   ChartNoAxesCombined,
@@ -7,22 +8,24 @@ import {
 } from 'lucide-react'
 import { Link, NavLink, Outlet } from 'react-router'
 import { cn } from '@/lib/utils'
+import type { Message } from '@/lib/i18n'
 
 const navigation = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { to: '/reports', label: 'Reports', icon: ChartNoAxesCombined },
   { to: '/settings', label: 'Settings', icon: Settings },
-]
+] satisfies { to: string; label: Message; icon: typeof Wallet }[]
 
 export function AppShell() {
+  const { t } = useLocale()
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_minmax(0,1fr)]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-card focus:p-3"
       >
-        Skip to content
+        {t('Skip to content')}
       </a>
       <aside className="contents md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:border-r md:border-border md:bg-card md:p-5">
         <header className="flex items-center justify-between gap-3 border-b border-border bg-card px-5 py-4 md:border-0 md:px-0 md:pb-9">
@@ -33,11 +36,11 @@ export function AppShell() {
             <span className="rounded-lg bg-primary p-2 text-primary-foreground">
               <Wallet size={20} aria-hidden="true" />
             </span>
-            Personal Finance
+            {t('Personal Finance')}
           </Link>
         </header>
         <nav
-          aria-label="Main navigation"
+          aria-label={t('Main navigation')}
           className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-1 border-t border-border bg-card px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:static md:flex md:flex-col md:border-0 md:p-0"
         >
           {navigation.map(({ to, label, icon: Icon }) => (
@@ -53,7 +56,7 @@ export function AppShell() {
               }
             >
               <Icon size={21} aria-hidden="true" />
-              {label}
+              {t(label)}
             </NavLink>
           ))}
         </nav>

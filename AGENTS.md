@@ -16,11 +16,11 @@
 2. Database and authentication (completed).
 3. Transactions and categories (completed).
 4. Dashboard (completed).
-5. Reports (current).
+5. Reports (completed).
 6. Additional financial features (only upon explicit request).
 7. PWA integration.
 8. Security testing and production deployment.
 
-Prioritize English and Spanish localization after Reports and before further feature expansion, subject to explicit approval. Provide a persistent language setting, translate user-facing navigation, pages, forms, validation and errors, and support locale-aware dates, amounts and percentages while preserving currency codes, exact values and user-entered text. Keep source identifiers and technical documentation in English. Plan authentication email localization and verify both languages, accessibility and responsive layouts.
+English and Spanish localization (completed after Reports). Extend the typed translation catalog when adding user-facing text. Preserve locale-aware dates, amounts and percentages, exact values, currency codes and user-entered text. Keep source identifiers and technical documentation in English. Maintain bilingual invitation and recovery templates, and verify both languages, accessibility and responsive layouts as part of future feature work.
 
 Do not implement budgets, recurring transactions, savings goals, attachments, exports or offline functionality until explicitly requested.

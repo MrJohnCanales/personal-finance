@@ -1,6 +1,6 @@
 # Personal Finance
 
-A private, mobile-first personal finance application for NIO and USD. Milestone 5 adds detailed financial reports to the live dashboard, transaction and category management, and invitation-only authentication.
+A private, mobile-first personal finance application for NIO and USD. The application includes a live dashboard, transaction and category management, detailed financial reports, invitation-only authentication and an English or Spanish interface.
 
 ## Getting started
 
@@ -33,7 +33,7 @@ Before applying migrations or creating accounts, configure Authentication:
 
 1. Disable public signup and anonymous sign-in. Enable email confirmations. Enable secure password changes and require passwords of at least 12 characters.
 2. Set Site URL to the exact app origin (for development, http://localhost:5173). Add only approved redirect URLs.
-3. In Authentication email templates, copy supabase/templates/invite.html and recovery.html into their corresponding templates. The links use a URL fragment and the app verifies tokens only after the user confirms.
+3. In Authentication email templates, copy supabase/templates/invite.html and recovery.html into their corresponding templates and use the bilingual subjects in supabase/config.toml. The English and Spanish links share the same one-time token and include a language preference in a URL fragment. The app verifies tokens only after the user confirms.
 4. Apply versioned migrations using the Supabase CLI after explicitly choosing the intended database. Do not reset a hosted database.
 5. Invite each user from the Authentication dashboard. No public registration UI is available. Users choose their password via the invitation link. The built-in email service has delivery limits; verify delivery for all invited users before production.
 
@@ -123,9 +123,17 @@ The read-only `report_snapshot` database function returns exact decimal strings 
 
 Milestone 5 verification passed all four live API suites, 49 unit and component tests, ESLint, formatting, TypeScript and the production build. All three versioned migrations are applied locally. An isolated headless Chrome check verified sign-in, seeded reports and chart rendering, 375px and 1440px layouts without horizontal page overflow, comparison, currency, yearly grouping and all-time filters, dark appearance and logout. The main-chunk size warning remains non-blocking. Interactive keyboard and physical-device checks remain manual.
 
-## Pending localization objective
+## Localization
 
-Prioritize English (`en`) and Spanish (`es`) before implementing additional financial features. A separately approved localization milestone will establish translation catalogs and a persistent Settings language selector; cover navigation, authentication, forms, validation, error and empty states, dashboard, reports and chart labels; set the document language and localize accessible names and plurals. Dates, decimal input, monetary amounts and percentages must follow the selected locale while preserving exact minor units and distinct NIO/USD currency codes. User-defined category names, transaction descriptions and database identifiers remain original text. Plan invitation and recovery email localization as part of the authentication workflow. Test both languages against mobile and desktop layouts and keyboard navigation. Shared date-period controls and money utilities provide central extension points for this work. English remains the current interface language.
+English and Spanish are available from the language selector on authentication pages and in Settings. English is the default. The locale provider persists the non-sensitive language preference in local storage on the current device, updates the document language and title, and retains the preference across reloads and logout. Financial query data and account ownership remain independently protected by authentication and RLS.
+
+The typed catalog in `src/lib/i18n/es.json` uses the English message as its key and the Spanish translation as its value. New user-facing messages should use the catalog through `useLocale`, including form labels, validation and errors, accessible names, loading states, chart labels and plurals. Keep user-defined category names and transaction descriptions in their original language. Database identifiers, enum values and currency codes remain stable.
+
+English uses `en-US` formatting and Spanish uses `es-NI` (Nicaragua). Shared calendar date formatters display date-only values in UTC to preserve the original calendar date. Native date-picker controls follow the browser and operating system. Both locales retain exact monetary values using integer minor units and BigInt formatting. Spanish amount entry additionally accepts an unambiguous decimal comma, which is normalized to a decimal point before validation and storage. Thousands separators are excluded from amount entry.
+
+Invitation and recovery emails contain English and Spanish sections with localized subjects and language-specific links. Both links in each email share the existing one-time token. The confirmation page applies the selected language and still requires an explicit confirmation before verifying the token. For subsequent local template or subject changes, stop the local project with volumes retained (`npx supabase stop --project-id personal-finance`) and start it again with `npx supabase start`.
+
+Localization verification passed all four live API suites, 58 unit and component tests, lint, formatting, TypeScript and the production build. A temporary local account verified bilingual invitation and recovery delivery, both language links, password setup and replacement, and was removed afterward. The local Supabase restart preserved all three migrations, both test accounts and their 13 demo categories and 108 demo transactions each. Headless Chrome verified localized sign-in, dashboard, transactions, categories, reports and settings, keyboard focus, 375px and 1440px layouts, dark appearance, and language persistence after reload and logout. A Spanish comma-decimal transaction was stored as exactly 1,234 minor units and then removed. The build retains a non-blocking main-chunk size warning. Comprehensive screen-reader testing and physical-device checks remain manual.
 
 ## Security and financial data
 
