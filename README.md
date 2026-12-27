@@ -1,75 +1,49 @@
-# React + TypeScript + Vite
+# Personal Finance
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A private, mobile-first personal finance application for NIO and USD. Milestone 1 provides the application foundation and placeholder screens.
 
-Currently, two official plugins are available:
+## Getting started
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Prerequisites: Windows 11 (CMD), Git, Node.js 24 LTS (or Node 26, used for foundation verification) and npm.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```cmd
+npm ci
+copy .env.example .env.local
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Environment variables are reserved for the next milestone. Only a Supabase project URL and publishable key belong in client configuration. Never use a privileged service role key. The foundation runs without credentials.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Commands
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| Command              | Purpose                          |
+| -------------------- | -------------------------------- |
+| npm run dev          | Development server               |
+| npm run lint         | ESLint                           |
+| npm run format       | Format files with Prettier       |
+| npm run format:check | Verify formatting                |
+| npm run typecheck    | TypeScript project checks        |
+| npm test             | Run Vitest tests                 |
+| npm run test:watch   | Watch tests                      |
+| npm run build        | Production build in dist         |
+| npm run preview      | Preview production build locally |
 
-```
+## Architecture
+
+- src/app contains routing, providers and appearance preferences.
+- src/features contains feature-specific pages. Add domain logic and data access within features as needed.
+- src/components/layout contains shared navigation and layout; src/components/ui contains shadcn-style UI primitives.
+- src/lib contains shared utilities; src/tests contains foundation tests.
+- Tailwind CSS v4 uses CSS variables and a class-based theme. Only the appearance preference is persisted locally.
+- React Router handles browser navigation, and TanStack Query provides the server-state foundation. Future Cloudflare Pages deployment must preserve SPA route fallback.
+- shadcn/ui is manually initialized through components.json, CSS tokens, aliases and the class utility. Add components only as needed.
+
+Supabase authentication, PostgreSQL migrations, transactions, reporting and PWA installation will be introduced in their respective milestones. No real accounts or financial records are used yet.
+
+## Security and financial data
+
+Future tables must enforce owner-specific row-level security and prevent cross-user relationships. Database administrators and privileged service roles can bypass ordinary user-level isolation and must be tightly controlled. Invitations are required and public signup must be disabled before production. Never cache private financial records in a service worker or log sensitive data. Clear private query and client state on logout.
+
+Represent money in integer minor units or exact decimals, keep NIO and USD distinct, and derive reports from transactions using a consistent date/time strategy.
+
+See AGENTS.md for ongoing development requirements.
