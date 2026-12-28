@@ -183,7 +183,7 @@ describe('Transaction management', () => {
     }).parentElement!
     const fields = within(form)
     await user.selectOptions(fields.getByLabelText('Category'), expense.id)
-    await user.selectOptions(fields.getByLabelText('Type'), 'income')
+    await user.click(fields.getByRole('radio', { name: 'Income' }))
     expect(fields.getByLabelText('Category')).toHaveValue('')
     expect(
       fields.queryByRole('option', { name: 'Groceries' }),
@@ -250,6 +250,7 @@ describe('Transaction management', () => {
     show(<TransactionsPage />)
     await screen.findByText('Market')
     await user.type(screen.getByLabelText('Search description'), 'market')
+    await user.click(screen.getByRole('button', { name: 'More filters' }))
     await user.selectOptions(screen.getByLabelText('Currency'), 'NIO')
     await user.selectOptions(screen.getByLabelText('Sort by'), 'highest')
     await user.click(screen.getByRole('button', { name: 'Apply filters' }))
@@ -283,6 +284,54 @@ describe('Transaction management', () => {
         expect.any(AbortSignal),
       ),
     )
+  })
+
+  it('creates the first category without losing the transaction draft', async () => {
+    const user = userEvent.setup()
+    api.listCategories.mockResolvedValueOnce([]).mockResolvedValue([expense])
+    api.listTransactions.mockResolvedValue({ rows: [], count: 0 })
+    api.saveCategory.mockResolvedValue(expense.id)
+    show(<TransactionsPage />)
+    const newTransaction = await screen.findByRole('button', {
+      name: 'New transaction',
+    })
+    await waitFor(() => expect(newTransaction).toBeEnabled())
+    await user.click(newTransaction)
+    await user.type(screen.getByLabelText('Amount'), '25.50')
+    await user.click(screen.getByRole('button', { name: 'Add category' }))
+    await user.type(screen.getByLabelText('Category name'), expense.name)
+    await user.click(screen.getByRole('button', { name: 'Save category' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText('Category')).toHaveValue(expense.id),
+    )
+    expect(screen.getByLabelText('Amount')).toHaveValue('25.50')
+    expect(api.saveCategory).toHaveBeenCalledWith(
+      owner,
+      { name: expense.name, kind: 'expense' },
+      undefined,
+    )
+    await user.click(screen.getByRole('button', { name: 'Save transaction' }))
+    await waitFor(() =>
+      expect(api.saveTransaction).toHaveBeenCalledWith(
+        owner,
+        expect.objectContaining({ category_id: expense.id, amount: '25.50' }),
+        undefined,
+      ),
+    )
+    expect(await screen.findByText('Transaction saved.')).toBeInTheDocument()
+  })
+
+  it('prefills the selected account and income type from a quick entry link', async () => {
+    const accountId = '52e2aa3a-9927-46ff-9601-123f96b5c79c'
+    show(
+      <TransactionsPage />,
+      `/transactions?account=${accountId}&new=1&kind=income`,
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'New transaction' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Income' })).toBeChecked()
+    expect(screen.getByLabelText('Financial account')).toHaveValue(accountId)
   })
 })
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useOutletContext } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
 import { Card } from '@/components/ui/card'
 import { Field, ErrorNotice } from '@/components/ui/form-controls'
 import { inputClass } from '@/components/ui/form-controls'
@@ -37,6 +37,7 @@ import {
   FormCard,
   LoadingRecords,
   RecordActions,
+  RecordFeedback,
   SectionHeading,
 } from './finance-ui'
 
@@ -143,6 +144,7 @@ export function BudgetsPage() {
         onAdd={editor.add}
         disabled={busy || !expenseCategories.length}
       />
+      <RecordFeedback message={editor.feedback} />
       <Card>
         <label className="block max-w-xs space-y-1.5 text-sm font-medium">
           <span>{t('Month')}</span>
@@ -165,9 +167,17 @@ export function BudgetsPage() {
         />
       )}
       {categories.isSuccess && !expenseCategories.length && (
-        <p className="text-sm text-muted-foreground">
-          {t('Create an expense category before adding a budget.')}
-        </p>
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-primary/30 bg-primary/5">
+          <p className="text-sm text-muted-foreground">
+            {t('Create an expense category before adding a budget.')}
+          </p>
+          <Link
+            to="/transactions/categories"
+            className="text-sm font-semibold text-primary hover:underline"
+          >
+            {t('Manage categories')}
+          </Link>
+        </Card>
       )}
       {editor.editing && categories.data && (
         <BudgetForm
@@ -203,7 +213,10 @@ export function BudgetsPage() {
           retry={() => void budgets.refetch()}
         />
       ) : !rows.length ? (
-        <EmptyRecords message="No budgets for this month." />
+        <EmptyRecords
+          message="No budgets for this month."
+          description="Set a monthly limit for an expense category."
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {rows.map((row) => {

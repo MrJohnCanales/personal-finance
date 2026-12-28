@@ -41,24 +41,27 @@ The templates use Site URL for the link origin, so configure it for the environm
 
 ## Commands
 
-| Command                   | Purpose                                                               |
-| ------------------------- | --------------------------------------------------------------------- |
-| npm run dev               | Development server                                                    |
-| npm run lint              | ESLint                                                                |
-| npm run format            | Format files with Prettier                                            |
-| npm run format:check      | Verify formatting                                                     |
-| npm run typecheck         | TypeScript project checks                                             |
-| npm test                  | Run Vitest tests                                                      |
-| npm run test:watch        | Watch tests                                                           |
-| npm run test:rls          | Test Data API isolation against local Supabase                        |
-| npm run test:transactions | Test transaction and category data access against local Supabase      |
-| npm run test:dashboard    | Test exact dashboard aggregates and RPC access against local Supabase |
-| npm run test:reports      | Test exact report aggregates and RPC access against local Supabase    |
-| npm run test:finances     | Test financial features, constraints and API isolation locally        |
-| npm run test:pwa          | Verify the production manifest, icons and static-only service worker  |
-| npm run seed:demo         | Add labeled, repeatable demo records to both local test accounts      |
-| npm run build             | Production build in dist                                              |
-| npm run preview           | Preview production build locally                                      |
+| Command                   | Purpose                                                                 |
+| ------------------------- | ----------------------------------------------------------------------- |
+| npm run dev               | Development server                                                      |
+| npm run lint              | ESLint                                                                  |
+| npm run format            | Format files with Prettier                                              |
+| npm run format:check      | Verify formatting                                                       |
+| npm run typecheck         | TypeScript project checks                                               |
+| npm test                  | Run Vitest tests                                                        |
+| npm run test:watch        | Watch tests                                                             |
+| npm run test:rls          | Test Data API isolation against local Supabase                          |
+| npm run test:transactions | Test transaction and category data access against local Supabase        |
+| npm run test:dashboard    | Test exact dashboard aggregates and RPC access against local Supabase   |
+| npm run test:reports      | Test exact report aggregates and RPC access against local Supabase      |
+| npm run test:finances     | Test financial features, constraints and API isolation locally          |
+| npm run test:pwa          | Verify the production manifest, icons and static-only service worker    |
+| npm run test:security     | Verify generated security headers and scan the client build             |
+| npm run test:hosted       | Run all five API suites against explicitly configured hosted test users |
+| npm run seed:demo         | Add labeled, repeatable demo records to both local test accounts        |
+| npm run build             | Production build in dist                                                |
+| npm run build:production  | Hosted build requiring valid HTTPS Supabase configuration               |
+| npm run preview           | Preview production build locally                                        |
 
 ### Cross-account verification
 
@@ -87,11 +90,11 @@ The production build supports PWA installation. The dashboard and reports share 
 
 ## Transactions and categories
 
-Open Transactions and select Categories to create income and expense categories. Category names are unique per account and type, ignoring case and surrounding spaces. Categories can be renamed, and categories without related transactions can be deleted. The database rejects deletion or type changes that would break existing transaction relationships.
+Open Transactions and select Categories to manage income and expense categories. When recording a transaction, use Add category to create and select a category of the current transaction type without leaving the draft. Category names are unique per account and type, ignoring case and surrounding spaces. Categories can be renamed, and categories without related transactions can be deleted. The database rejects deletion or type changes that would break existing transaction relationships.
 
-Create or edit a transaction by selecting its type, matching category, positive amount, currency and calendar date. A description is optional. Amount entry accepts a decimal point with up to two decimal places. The application converts the text to integer minor units using BigInt and sends a safe integer to Supabase. Display formatting also preserves exact cents. NIO and USD remain separate.
+Create or edit a transaction by selecting its income or expense type, positive amount, currency, matching category and calendar date. The financial account and description are optional. Dashboard shortcuts preselect income or expense. The New transaction link on an account card preselects the account and its currency. Amount entry accepts a decimal point with up to two decimal places. The application converts the text to integer minor units using BigInt and sends a safe integer to Supabase. Display formatting also preserves exact cents. NIO and USD remain separate.
 
-Transaction history uses server-side filtering, case-insensitive literal description search, stable ordering and pages of 20 rows. Apply filters for dates, category, currency and type. Amount sorting groups currencies before sorting amounts within each currency. Query keys include the authenticated owner; writes and reads are owner-scoped as an additional application safeguard alongside RLS. Mutations invalidate relevant cached queries.
+Transaction history uses server-side filtering, case-insensitive literal description search, stable ordering and pages of 20 rows. Description search is available immediately; expand More filters for account, type, currency, category, date range and sorting. The applied-filter count indicates when the history is restricted. Amount sorting groups currencies before sorting amounts within each currency. Query keys include the authenticated owner; writes and reads are owner-scoped as an additional application safeguard alongside RLS. Mutations invalidate relevant cached queries.
 
 The existing migration supports these features; no new database schema is needed. Run `npm run test:transactions` with the same disposable local accounts configured for RLS tests. This exercises the application's data functions against the public API, including CRUD, exact amount round trips, literal search, filtering, pagination, category constraints and cross-account isolation. Synthetic records are removed after the test.
 
@@ -99,7 +102,7 @@ Milestone 3 local verification passed both live API suites, 31 unit and componen
 
 ## Dashboard
 
-The home page displays separate NIO and USD balances, income and expenses, with this-month, last-month, this-year, all-time and inclusive custom date filters. The current month, current year and all-time presets end on the local calendar date. Available balance is the net of all recorded transactions through the end date, including activity before a selected period. Income, expenses, category totals and the five most recent transactions reflect the selected period.
+The home page displays separate NIO and USD balances, income and expenses, with this-month, last-month, this-year, all-time and inclusive custom date filters. The current month, current year and all-time presets end on the local calendar date. Recorded balance is the net of all recorded transactions through the end date, including activity before a selected period. The Account balances shortcut opens individual financial account balances, including opening balances and transfers. Income, expenses, category totals and the five most recent transactions reflect the selected period. Quick actions open income or expense recording and the Transfers section.
 
 The dashboard's read-only `dashboard_snapshot` PostgreSQL function aggregates records using exact numeric arithmetic and returns monetary values as strings. It runs with the caller's privileges, verifies that the requested owner matches the authenticated user, and is executable only by authenticated users. The existing RLS policies continue to protect underlying tables. Query keys share the transaction prefix so transaction mutations and category renames invalidate the dashboard.
 
@@ -140,6 +143,10 @@ Localization verification passed all four live API suites, 58 unit and component
 ## Financial features
 
 Open **Finances** to manage accounts, transfers, budgets, recurring templates and savings goals in either language. Each feature is scoped to the authenticated owner and has explicit RLS and public API grants. Foreign keys enforce ownership, compatible currencies and valid category relationships.
+
+The mobile bottom navigation and desktop sidebar use the same destinations, with shortened localized mobile labels and a quick-entry action on other pages. Finance sections provide descriptive empty states and links to prerequisites. Successful transaction, category and finance record changes show confirmation feedback. The dashboard prioritizes quick actions, separate balances and recent activity on phones, and presents financial activity alongside recent transactions on wider displays.
+
+The pre-deployment UX review verified 320px, 375px and 1440px layouts, English and Spanish navigation, light and dark appearance, compact filters, income and expense shortcuts, transfer navigation, account and currency preselection, and category creation without losing a transaction draft. An isolated Chrome walkthrough saved and verified an exact 2,550-minor-unit test transaction and removed its synthetic transaction, category and account. All 74 application tests, five local API suites, lint, formatting, TypeScript, the production build, PWA and artifact security checks passed. Physical-device installation and comprehensive assistive-technology testing remain manual checks.
 
 ### Accounts and transfers
 
@@ -182,5 +189,54 @@ All five live API suites, 70 unit and component tests, lint, formatting, TypeScr
 All private tables have owner-specific RLS and explicit grants. A composite foreign key matches a transaction's owner and kind to its category. Database administrators and privileged service roles can bypass ordinary user-level isolation and must be tightly controlled. Invitations are required and public signup must remain disabled. Never cache private financial records in a service worker or log sensitive data.
 
 Amounts are positive integer minor units with an upper bound of Number.MAX_SAFE_INTEGER for exact representation in the JSON API. Future financial calculations must use integer arithmetic (BigInt for sums) or exact SQL numerics. NIO and USD remain distinct. Transaction dates are calendar dates; record creation timestamps use timestamptz. Derive reports from transactions.
+
+### Deployment preparation
+
+The intended production architecture uses a free hosted Supabase project and Cloudflare Pages static hosting. The empty Direct Upload Pages project `personal-finance` was created with production branch `main` and assigned origin `https://personal-finance-9re.pages.dev`. The first deployment is pending. Provision a new free Supabase project in an appropriate region and retain its database credentials securely outside Git. Do not copy local test data to the hosted database.
+
+Configure the hosted authentication settings described in [Hosted Supabase configuration](#hosted-supabase-configuration) using the exact Pages origin as Site URL. Enable email confirmation, disable public and anonymous signup, require passwords of at least 12 characters and use an invitation and recovery link expiry of at most 3600 seconds. Copy the bilingual email templates and subject lines, and verify delivery using the intended email service. Review Supabase Security Advisor and the dashboard account's MFA settings. See the [Supabase production security checklist](https://supabase.com/docs/guides/security/production-checklist).
+
+Review pending versioned migrations for the explicitly selected hosted database with `npx supabase db push --remote=PROJECT_REF --dry-run`. Apply them only after deployment approval. Run the read-only catalog audit against that same database, and run the public API suites using two disposable invited accounts before adding real financial data. Copy `.env.test.example` to `.env.test.production.local`, replace the URL and publishable key with the hosted public configuration, set the dedicated test credentials, and add `TEST_HOSTED_ORIGIN` with the exact HTTPS Supabase origin. Run `npm run test:hosted`. The command selects the hosted target explicitly; normal integration commands keep using the local stack. Remove the disposable accounts through the hosted authentication dashboard after verification. The local demo seed command remains local only.
+
+Create `.env.production-hosted.local` with the two public variables from `.env.example` and the hosted Supabase origin and publishable or legacy anon key. The production build rejects missing, loopback or insecure HTTP configuration and any additional `VITE_` variables. It also rejects privileged Supabase keys. Run the following before uploading `dist`.
+
+```cmd
+npm run lint
+npm run format:check
+npm run typecheck
+npm test
+npm run build:production
+npm run test:pwa
+npm run test:security
+```
+
+The build generates a Cloudflare Pages `_headers` file and applies the same security headers during Vite preview. The Content Security Policy permits scripts and service workers from the application origin, limits API connections to that origin and the configured Supabase origin, and blocks dynamic code evaluation, embedding, object execution and external form submissions. Inline CSS is permitted for chart rendering and responsive presentation; Zod JIT compilation is disabled so forms remain compatible with the script policy. The headers also prevent MIME sniffing and framing, suppress referrers and indexing, and restrict unused browser permissions. HTML and service-worker responses revalidate, while fingerprinted build assets can be cached for one year. The service worker retains its public static-only precache. See [Cloudflare Pages custom headers](https://developers.cloudflare.com/pages/configuration/headers/) and [SPA serving behavior](https://developers.cloudflare.com/pages/configuration/serving-pages/).
+
+The Pages project uses Direct Upload to support manually approved releases and keep application builds free of deployment credentials. Once the hosted database and build are verified and deployment is approved, upload the validated local `dist` folder with `npx --yes wrangler@4.177.0 pages deploy dist --project-name personal-finance --branch main`. Keep Node 24 LTS or Node 26 for production builds. Direct Upload project configuration cannot be converted to Git integration in place. See the [Cloudflare Pages deployment options](https://developers.cloudflare.com/pages/get-started/direct-upload/).
+
+After an approved production deployment, verify HTTPS, the response headers on deep SPA routes and `/sw.js`, manifest and icon delivery, protected navigation, bilingual installation settings, invited sign-in and password recovery, logout and multi-account isolation. Do not enter personal financial records until hosted verification passes. Record the deployed commit, deployment URL, migration state and actual verification results here. Keep an approved rollback target for the frontend and a secure database backup procedure for the free project.
+
+### Local security verification
+
+With local Supabase running, the database administrator can execute the read-only catalog audit separately from the normal public API suites.
+
+```cmd
+type scripts\test-database-security.sql | docker exec -i supabase_db_personal-finance psql -U postgres -d postgres -v ON_ERROR_STOP=1
+npx supabase db lint --schema public --fail-on warning
+npm run test:rls
+npm run test:transactions
+npm run test:dashboard
+npm run test:reports
+npm run test:finances
+npm run build
+npm run test:pwa
+npm run test:security
+```
+
+The catalog audit verifies RLS and grants for all eight private tables, authenticated-only invoker functions and the restricted definer profile trigger. The separate public API suites exercise the actual access restrictions with two ordinary authenticated accounts and an anonymous client. The production artifact test validates the CSP, other security and cache headers, and checks the build for common privileged credential patterns.
+
+The dependency audit found zero production vulnerabilities. Four moderate development-only advisories affect the Workbox build dependency chain (`vite-plugin-pwa`, `workbox-build`, `glob`, `minimatch`). The proposed automated fix requires a major downgrade of the tested PWA plugin, so the current version is retained. Its glob patterns are static build configuration. Revisit these dependencies when a compatible patched release is available.
+
+Local browser security verification passed with the production preview headers. Chrome blocked an inline script, rendered a synthetic HTML-like category name as literal text, allowed the intended authenticated API and charts, retained only public static assets in Cache Storage, and enforced logout and protected-route navigation. The synthetic category was removed. All 72 application tests and five local public API suites passed, as did the read-only database catalog audit, database lint, ESLint, formatting, TypeScript, build, PWA and production artifact security checks. Hosted verification remains pending Supabase CLI authentication, project creation, hosted configuration and migration approval, and deployment approval.
 
 See AGENTS.md for ongoing development requirements.

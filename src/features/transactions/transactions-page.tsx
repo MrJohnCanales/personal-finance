@@ -15,7 +15,11 @@ import {
 import { useAuth } from '@/features/auth/auth-context'
 import { Card } from '@/components/ui/card'
 import { PageHeading } from '@/components/layout/page-heading'
-import { Button, ErrorNotice } from '@/components/ui/form-controls'
+import {
+  Button,
+  ErrorNotice,
+  SuccessNotice,
+} from '@/components/ui/form-controls'
 import {
   categoryKey,
   transactionKey,
@@ -51,9 +55,11 @@ function TransactionManager({ owner }: { owner: string }) {
     return { ...defaultFilters, account: account.success ? account.data : '' }
   })
   const [page, setPage] = useState(0)
-  const [editing, setEditing] = useState<Transaction | 'new' | null>(() =>
-    searchParams.get('new') === '1' ? 'new' : null,
-  )
+  const [editingTransaction, setEditing] = useState<Transaction | null>(null)
+  const editing = searchParams.get('new') === '1' ? 'new' : editingTransaction
+  const [notice, setNotice] = useState<
+    'Transaction saved.' | 'Transaction deleted.' | null
+  >(null)
   const [deleting, setDeleting] = useState<Transaction | null>(null)
   const categories = useQuery({
     queryKey: categoryKey(owner),
@@ -73,11 +79,31 @@ function TransactionManager({ owner }: { owner: string }) {
       setPage(0)
       await queryClient.invalidateQueries({ queryKey: transactionKey(owner) })
       setDeleting(null)
+      setNotice('Transaction deleted.')
     },
   })
   const busy = editing !== null || deleting !== null
   const count = transactions.data?.count ?? 0
   const rows = transactions.data?.rows ?? []
+  const hasFilters = Object.keys(defaultFilters).some(
+    (key) =>
+      filters[key as keyof Filters] !== defaultFilters[key as keyof Filters],
+  )
+  const openNew = () => {
+    setNotice(null)
+    const next = new URLSearchParams(searchParams)
+    next.set('new', '1')
+    setSearchParams(next, { replace: true })
+  }
+  const closeEditor = () => {
+    setEditing(null)
+    if (searchParams.has('new')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('new')
+      next.delete('kind')
+      setSearchParams(next, { replace: true })
+    }
+  }
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -85,22 +111,25 @@ function TransactionManager({ owner }: { owner: string }) {
           title={t('Transactions')}
           description={t('Track income and expenses in NIO and USD.')}
         />
-        <div className="flex flex-wrap gap-2">
-          <Link
-            to="/transactions/categories"
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
-          >
-            <Tags size={18} aria-hidden="true" /> {t('Categories')}
-          </Link>
-          <Button
-            variant="primary"
-            disabled={busy || !categories.data?.length || !accounts.isSuccess}
-            onClick={() => setEditing('new')}
-          >
-            <Plus size={18} aria-hidden="true" /> {t('New transaction')}
-          </Button>
-        </div>
+        {!busy && (
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/transactions/categories"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
+            >
+              <Tags size={18} aria-hidden="true" /> {t('Categories')}
+            </Link>
+            <Button
+              variant="primary"
+              disabled={!categories.isSuccess || !accounts.isSuccess}
+              onClick={openNew}
+            >
+              <Plus size={18} aria-hidden="true" /> {t('New transaction')}
+            </Button>
+          </div>
+        )}
       </div>
+      {notice && <SuccessNotice message={t(notice)} />}
       {categories.isError && (
         <ErrorNotice
           message={categories.error.message}
@@ -118,36 +147,28 @@ function TransactionManager({ owner }: { owner: string }) {
           {t('Loading categories...')}
         </p>
       )}
-      {categories.isSuccess && !categories.data.length && (
-        <Card className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-semibold">{t('Create your first category')}</h2>
-            <p className="text-sm text-muted-foreground">
-              {t('Categories are required to record income or expenses.')}
-            </p>
-          </div>
-          <Link
-            to="/transactions/categories"
-            className="min-h-11 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"
-          >
-            {t('Manage categories')}
-          </Link>
-        </Card>
-      )}
       {editing && categories.data && accounts.data && (
         <TransactionForm
-          key={editing === 'new' ? 'new' : editing.id}
+          key={
+            editing === 'new'
+              ? `new-${searchParams.get('kind') ?? ''}`
+              : editing.id
+          }
           owner={owner}
           categories={categories.data}
           accounts={accounts.data}
           transaction={editing === 'new' ? undefined : editing}
-          onClose={() => {
-            setEditing(null)
-            if (searchParams.has('new')) {
-              const next = new URLSearchParams(searchParams)
-              next.delete('new')
-              setSearchParams(next, { replace: true })
-            }
+          initialKind={
+            searchParams.get('kind') === 'income' ? 'income' : 'expense'
+          }
+          initialAccount={accounts.data.find(
+            (account) => account.id === filters.account,
+          )}
+          onClose={closeEditor}
+          onSaved={() => {
+            closeEditor()
+            setPage(0)
+            setNotice('Transaction saved.')
           }}
         />
       )}
@@ -228,10 +249,10 @@ function TransactionManager({ owner }: { owner: string }) {
               return (
                 <li
                   key={transaction.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-4 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+                  className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-2 py-3 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
                 >
                   <span
-                    className={`grid size-10 place-items-center rounded-lg bg-muted ${transaction.kind === 'income' ? 'text-primary' : 'text-destructive'}`}
+                    className={`grid size-10 place-items-center rounded-xl ${transaction.kind === 'income' ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive'}`}
                   >
                     <Icon size={20} aria-hidden="true" />
                   </span>
@@ -249,14 +270,14 @@ function TransactionManager({ owner }: { owner: string }) {
                     </p>
                   </div>
                   <p
-                    className={`col-start-2 break-all font-semibold tabular-nums lg:col-start-auto lg:text-right ${transaction.kind === 'income' ? 'text-primary' : 'text-foreground'}`}
+                    className={`max-w-32 break-all text-right text-sm font-semibold tabular-nums sm:max-w-none sm:text-base ${transaction.kind === 'income' ? 'text-primary' : 'text-foreground'}`}
                   >
                     {transaction.kind === 'income' ? '+' : '−'}
                     {money(transaction.amount_minor, transaction.currency)}
                   </p>
-                  <div className="col-start-2 flex gap-1 lg:col-start-auto">
+                  <div className="col-span-2 col-start-2 flex justify-end gap-1 lg:col-span-1 lg:col-start-auto">
                     <Button
-                      className="px-2"
+                      className="size-11 px-0"
                       aria-label={t(
                         'Edit transaction dated {date} for {amount}',
                         {
@@ -268,12 +289,15 @@ function TransactionManager({ owner }: { owner: string }) {
                         },
                       )}
                       disabled={busy || !categories.data || !accounts.isSuccess}
-                      onClick={() => setEditing(transaction)}
+                      onClick={() => {
+                        setNotice(null)
+                        setEditing(transaction)
+                      }}
                     >
                       <Pencil size={16} aria-hidden="true" />
                     </Button>
                     <Button
-                      className="px-2"
+                      className="size-11 px-0"
                       variant="danger"
                       aria-label={t(
                         'Delete transaction dated {date} for {amount}',
@@ -288,6 +312,7 @@ function TransactionManager({ owner }: { owner: string }) {
                       disabled={busy}
                       onClick={() => {
                         remove.reset()
+                        setNotice(null)
                         setDeleting(transaction)
                       }}
                     >
@@ -306,17 +331,26 @@ function TransactionManager({ owner }: { owner: string }) {
               aria-hidden="true"
             />
             <h3 className="font-semibold">
-              {Object.keys(defaultFilters).some(
-                (key) =>
-                  filters[key as keyof Filters] !==
-                  defaultFilters[key as keyof Filters],
-              )
+              {hasFilters
                 ? t('No matching transactions')
                 : t('No transactions yet')}
             </h3>
             <p className="text-sm text-muted-foreground">
-              {t('Add a transaction or adjust the filters.')}
+              {t(
+                hasFilters
+                  ? 'Try a different search or clear your filters.'
+                  : 'Start recording your income and expenses.',
+              )}
             </p>
+            {!hasFilters &&
+              !busy &&
+              categories.isSuccess &&
+              accounts.isSuccess && (
+                <Button variant="primary" onClick={openNew}>
+                  <Plus size={18} aria-hidden="true" />
+                  {t('Record a transaction')}
+                </Button>
+              )}
           </div>
         )}
         {(page > 0 || count > pageSize) && (

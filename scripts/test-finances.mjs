@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { createServer } from 'vite'
+import { assertIntegrationTarget } from './integration-target.mjs'
 
 const env = process.env
 const url = env.VITE_SUPABASE_URL
@@ -13,12 +14,9 @@ assert.ok(
     env.TEST_USER_A_PASSWORD &&
     env.TEST_USER_B_EMAIL &&
     env.TEST_USER_B_PASSWORD,
-  'Configure two dedicated local accounts in .env.test.local.',
+  'Configure two dedicated integration test accounts.',
 )
-assert.ok(
-  ['localhost', '127.0.0.1'].includes(new URL(url).hostname),
-  'Finance tests are restricted to local Supabase.',
-)
+assertIntegrationTarget()
 const server = await createServer({
   server: { middlewareMode: true, watch: null },
   appType: 'custom',
@@ -70,7 +68,10 @@ function deny(result, label) {
 }
 async function signIn(client, email, password) {
   const result = await client.auth.signInWithPassword({ email, password })
-  assert.ok(!result.error && result.data.user, 'Local authentication failed.')
+  assert.ok(
+    !result.error && result.data.user,
+    'Test account authentication failed.',
+  )
   return result.data.user.id
 }
 try {
@@ -81,7 +82,7 @@ try {
     server.ssrLoadModule('/src/features/dashboard/dashboard-data.ts'),
   ])
   a = clientModule.supabase
-  assert.ok(a, 'Use a local URL and public API key.')
+  assert.ok(a, 'Use a valid Supabase URL and public API key.')
   b = createClient(url, key, options)
   anon = createClient(url, key, options)
   owner = await signIn(a, env.TEST_USER_A_EMAIL, env.TEST_USER_A_PASSWORD)

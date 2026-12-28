@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'vite'
+import { assertIntegrationTarget } from './integration-target.mjs'
 
 const env = process.env
 assert.ok(
@@ -10,12 +11,9 @@ assert.ok(
     env.TEST_USER_A_PASSWORD &&
     env.TEST_USER_B_EMAIL &&
     env.TEST_USER_B_PASSWORD,
-  'Configure two dedicated local accounts in .env.test.local.',
+  'Configure two dedicated integration test accounts.',
 )
-assert.ok(
-  ['localhost', '127.0.0.1'].includes(new URL(env.VITE_SUPABASE_URL).hostname),
-  'Report tests are restricted to local Supabase.',
-)
+assertIntegrationTarget()
 
 const server = await createServer({
   server: { middlewareMode: true, watch: null },
@@ -28,7 +26,10 @@ let owner
 
 async function signIn(email, password) {
   const result = await client.auth.signInWithPassword({ email, password })
-  assert.ok(!result.error && result.data.user, 'Local authentication failed.')
+  assert.ok(
+    !result.error && result.data.user,
+    'Test account authentication failed.',
+  )
   return result.data.user.id
 }
 
@@ -48,7 +49,7 @@ try {
       server.ssrLoadModule('/src/features/transactions/transaction-data.ts'),
     ])
   client = supabaseModule.supabase
-  assert.ok(client, 'Use a local URL and public API key.')
+  assert.ok(client, 'Use a valid Supabase URL and public API key.')
   owner = await signIn(env.TEST_USER_A_EMAIL, env.TEST_USER_A_PASSWORD)
   const selection = {
     range: { from: '2099-06-01', to: '2099-06-30' },
@@ -205,7 +206,7 @@ try {
   const anon = await client.rpc('report_snapshot', args)
   assert.ok(anon.error && !anon.data, 'Unauthenticated report rejected.')
   const other = await signIn(env.TEST_USER_B_EMAIL, env.TEST_USER_B_PASSWORD)
-  assert.notEqual(owner, other, 'Distinct local accounts required.')
+  assert.notEqual(owner, other, 'Distinct test accounts required.')
   const denied = await client.rpc('report_snapshot', args)
   assert.equal(
     denied.error?.code,

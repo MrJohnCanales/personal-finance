@@ -6,9 +6,11 @@ export function PageHeading({
   description: string
 }) {
   return (
-    <header className="mb-7 space-y-2">
-      <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-      <p className="text-sm text-muted-foreground">{description}</p>
+    <header className="mb-3 space-y-1.5">
+      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+      <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+        {description}
+      </p>
     </header>
   )
 }

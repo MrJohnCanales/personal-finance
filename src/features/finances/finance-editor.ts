@@ -18,6 +18,9 @@ export function useFinanceEditor<Row extends { id: string }, Values>(
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<Row | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Row | null>(null)
+  const [feedback, setFeedback] = useState<
+    'Changes saved.' | 'Record deleted.' | null
+  >(null)
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: transactionKey(owner) })
   const mutation = useMutation({
@@ -26,6 +29,7 @@ export function useFinanceEditor<Row extends { id: string }, Values>(
     onSuccess: async () => {
       await refresh()
       setEditing(null)
+      setFeedback('Changes saved.')
     },
   })
   const removal = useMutation({
@@ -33,24 +37,30 @@ export function useFinanceEditor<Row extends { id: string }, Values>(
     onSuccess: async () => {
       await refresh()
       setDeleting(null)
+      setFeedback('Record deleted.')
     },
   })
   return {
     editing,
     deleting,
+    feedback,
+    clearFeedback: () => setFeedback(null),
     mutation,
     removal,
     add: () => {
+      setFeedback(null)
       mutation.reset()
       setEditing('new')
       setDeleting(null)
     },
     edit: (record: Row) => {
+      setFeedback(null)
       mutation.reset()
       setEditing(record)
       setDeleting(null)
     },
     requestDelete: (record: Row) => {
+      setFeedback(null)
       removal.reset()
       setDeleting(record)
       setEditing(null)

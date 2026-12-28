@@ -164,7 +164,7 @@ describe('Application and authentication', () => {
       await screen.findByRole('heading', { name: 'Panel' }),
     ).toBeInTheDocument()
     for (const page of ['Transacciones', 'Informes', 'Ajustes']) {
-      await user.click(screen.getByRole('link', { name: page }))
+      await user.click(screen.getByRole('link', { name: new RegExp(page) }))
       expect(
         await screen.findByRole('heading', { name: page }),
       ).toBeInTheDocument()
@@ -240,7 +240,7 @@ describe('Application and authentication', () => {
       await screen.findByRole('heading', { name: 'Dashboard' }),
     ).toBeInTheDocument()
     for (const page of ['Transactions', 'Reports', 'Settings']) {
-      await user.click(screen.getByRole('link', { name: page }))
+      await user.click(screen.getByRole('link', { name: new RegExp(page) }))
       expect(screen.getByRole('heading', { name: page })).toBeInTheDocument()
     }
     await user.click(screen.getByRole('button', { name: 'Sign out' }))

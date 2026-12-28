@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, useOutletContext } from 'react-router'
-import { Wallet, ArrowLeftRight } from 'lucide-react'
+import { Link, useLocation, useOutletContext } from 'react-router'
+import { useEffect, useRef } from 'react'
+import { Wallet, ArrowLeftRight, Plus, ArrowRight } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Field, ErrorNotice } from '@/components/ui/form-controls'
 import { inputClass } from '@/components/ui/form-controls'
@@ -37,6 +38,7 @@ import {
   FormCard,
   LoadingRecords,
   RecordActions,
+  RecordFeedback,
   SectionHeading,
 } from './finance-ui'
 
@@ -242,12 +244,20 @@ function TransferForm({
 
 export function AccountsPage() {
   const owner = useOutletContext<string>()
+  const { hash } = useLocation()
+  const transfersSection = useRef<HTMLElement>(null)
   const { t, money, date } = useLocale()
   const today = localToday()
   const accounts = useQuery({
     queryKey: financeKey(owner, 'accounts'),
     queryFn: ({ signal }) => listAccounts(owner, signal),
   })
+  useEffect(() => {
+    if (hash === '#transfers' && !accounts.isPending) {
+      transfersSection.current?.focus({ preventScroll: true })
+      transfersSection.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [hash, accounts.isPending])
   const balances = useQuery({
     queryKey: balanceKey(owner, today),
     queryFn: ({ signal }) => loadBalances(owner, today, signal),
@@ -290,6 +300,7 @@ export function AccountsPage() {
         disabled={busy}
         onAdd={accountEditor.add}
       />
+      <RecordFeedback message={accountEditor.feedback} />
       {accountEditor.editing && (
         <AccountForm
           key={
@@ -322,7 +333,10 @@ export function AccountsPage() {
           retry={() => void accounts.refetch()}
         />
       ) : !rows.length ? (
-        <EmptyRecords message="No accounts yet." />
+        <EmptyRecords
+          message="No accounts yet."
+          description="Create an account to track where your money is held."
+        />
       ) : (
         <>
           {balances.isError && (
@@ -339,7 +353,7 @@ export function AccountsPage() {
               return (
                 <Card key={account.id} className="min-w-0 space-y-3">
                   <div className="flex items-center gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-primary">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
                       <Wallet size={20} aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
@@ -351,7 +365,7 @@ export function AccountsPage() {
                       </p>
                     </div>
                   </div>
-                  <p className="break-all text-2xl font-semibold tabular-nums">
+                  <p className="break-all rounded-xl bg-muted/50 p-3 text-2xl font-bold tracking-tight tabular-nums">
                     {amount !== undefined
                       ? money(amount, account.currency)
                       : '—'}
@@ -366,12 +380,25 @@ export function AccountsPage() {
                     onEdit={() => accountEditor.edit(account)}
                     onDelete={() => accountEditor.requestDelete(account)}
                   />
-                  <Link
-                    to={`/transactions?account=${account.id}`}
-                    className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
-                  >
-                    {t('View transactions')}
-                  </Link>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                    <Link
+                      to={`/transactions?new=1&account=${account.id}`}
+                      aria-label={t('Record a transaction for {name}', {
+                        name: account.name,
+                      })}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/15"
+                    >
+                      <Plus size={17} aria-hidden="true" />
+                      {t('New transaction')}
+                    </Link>
+                    <Link
+                      to={`/transactions?account=${account.id}`}
+                      className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+                    >
+                      {t('View transactions')}{' '}
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </Link>
+                  </div>
                 </Card>
               )
             })}
@@ -383,7 +410,12 @@ export function AccountsPage() {
           </p>
         </>
       )}
-      <section className="space-y-4">
+      <section
+        id="transfers"
+        ref={transfersSection}
+        tabIndex={-1}
+        className="scroll-mt-24 space-y-4"
+      >
         <SectionHeading
           title="Transfers"
           description="Transfers move money between your accounts in the same currency. They do not count as income or expenses."
@@ -391,7 +423,8 @@ export function AccountsPage() {
           disabled={busy || !canTransfer}
           onAdd={transferEditor.add}
         />
-        {!canTransfer && (
+        <RecordFeedback message={transferEditor.feedback} />
+        {accounts.isSuccess && !canTransfer && (
           <p className="text-sm text-muted-foreground">
             {t(
               'Create two accounts in the same currency to record a transfer.',
@@ -435,7 +468,10 @@ export function AccountsPage() {
             retry={() => void transfers.refetch()}
           />
         ) : !transfers.data.length ? (
-          <EmptyRecords message="No transfers yet." />
+          <EmptyRecords
+            message="No transfers yet."
+            description="Move money between two accounts in the same currency."
+          />
         ) : (
           <Card>
             <ul className="divide-y divide-border">

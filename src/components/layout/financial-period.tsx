@@ -33,7 +33,7 @@ export function FinancialPeriod({
   label?: Message
   ariaLabel: string
 }) {
-  const { t, date } = useLocale()
+  const { t, date, locale } = useLocale()
   const [period, setPeriod] = useState<Period>('this-month')
   const {
     register,
@@ -46,24 +46,27 @@ export function FinancialPeriod({
   })
   return (
     <Card className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-primary">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,8.5rem)] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-muted text-primary sm:grid">
             <CalendarDays size={20} aria-hidden="true" />
           </span>
           <div>
-            <h2 className="font-semibold">{t(label)}</h2>
+            <h2 className="text-sm font-semibold sm:text-base">{t(label)}</h2>
             <p className="text-xs text-muted-foreground">
               {range.from
-                ? t('{from} to {to}', {
-                    from: date(range.from),
-                    to: date(range.to),
-                  })
+                ? new Intl.DateTimeFormat(locale, {
+                    dateStyle: 'medium',
+                    timeZone: 'UTC',
+                  }).formatRange(
+                    new Date(`${range.from}T00:00:00Z`),
+                    new Date(`${range.to}T00:00:00Z`),
+                  )
                 : t('Through {to}', { to: date(range.to) })}
             </p>
           </div>
         </div>
-        <label className="flex w-full min-w-0 items-center gap-2 text-sm sm:w-auto">
+        <label className="flex min-w-0 items-center gap-2 text-sm sm:w-auto">
           <span className="sr-only">{ariaLabel}</span>
           <select
             className={inputClass}

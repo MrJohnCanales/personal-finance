@@ -124,8 +124,8 @@ export function DashboardCharts({
   )
   const biggest = categories.length ? BigInt(categories[0].amount) : 0n
   return (
-    <div className="space-y-5">
-      <div className="grid gap-5 xl:grid-cols-2">
+    <div className="@container space-y-5">
+      <div className="grid gap-5 @min-[780px]:grid-cols-2">
         <Card className="min-w-0 space-y-4">
           <div>
             <h2 className="font-semibold">{t('Income vs expenses')}</h2>
