@@ -67,7 +67,7 @@ vi.mock('@/features/dashboard/dashboard-data', () => ({
     range,
   ],
   loadDashboard: async () => ({
-    summaries: ['NIO', 'USD'].map((currency) => ({
+    summaries: ['USD'].map((currency) => ({
       currency,
       income: '0',
       expenses: '0',

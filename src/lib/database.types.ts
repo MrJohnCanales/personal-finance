@@ -71,6 +71,7 @@ type Profile = {
   user_id: string
   display_name: string
   preferred_currency: Currency
+  exchange_rate: number | null
 }
 type Category = {
   id: string
@@ -91,6 +92,7 @@ type Transaction = {
   account_id: string | null
   recurring_id: string | null
   recurring_due_date: string | null
+  exchange_rate: number | null
 }
 
 export type Database = {
@@ -120,6 +122,7 @@ export type Database = {
           | 'account_id'
           | 'recurring_id'
           | 'recurring_due_date'
+          | 'exchange_rate'
         > &
           Partial<
             Pick<
@@ -131,6 +134,7 @@ export type Database = {
               | 'account_id'
               | 'recurring_id'
               | 'recurring_due_date'
+              | 'exchange_rate'
             >
           >
         Update: Partial<Transaction>
@@ -206,14 +210,18 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
-      dashboard_snapshot: {
+      save_currency_preferences: {
+        Args: { p_owner: string; p_currency: Currency; p_rate: number }
+        Returns: undefined
+      }
+      consolidated_dashboard_snapshot: {
         Args: { p_owner: string; p_from: string | null; p_to: string }
         Returns: unknown
       }
-      report_snapshot: {
+      consolidated_report_snapshot: {
         Args: {
           p_owner: string
-          p_currency: Currency
+          p_currency: Currency | null
           p_from: string | null
           p_to: string
           p_previous_from: string | null
