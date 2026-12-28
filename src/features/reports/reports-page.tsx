@@ -93,7 +93,7 @@ function Reports({ owner }: { owner: string }) {
   const [selection, setSelection] = useState<ReportSelection>(() => ({
     range: presetRange('this-month'),
     period: 'this-month',
-    currency: 'NIO',
+    currency: null,
     granularity: 'month',
   }))
   const query = useQuery({
@@ -125,7 +125,7 @@ function Reports({ owner }: { owner: string }) {
       />
       <Card className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2">
-          <p className="text-sm font-medium">{t('Currency')}</p>
+          <p className="text-sm font-medium">{t('Reporting currency')}</p>
           <div
             role="group"
             aria-label={t('Report currency')}
@@ -135,8 +135,14 @@ function Reports({ owner }: { owner: string }) {
               <Button
                 key={code}
                 className="min-h-10 px-4"
-                variant={selection.currency === code ? 'primary' : 'secondary'}
-                aria-pressed={selection.currency === code}
+                variant={
+                  (selection.currency ?? query.data?.currency) === code
+                    ? 'primary'
+                    : 'secondary'
+                }
+                aria-pressed={
+                  (selection.currency ?? query.data?.currency) === code
+                }
                 onClick={() =>
                   setSelection((current) => ({ ...current, currency: code }))
                 }
@@ -172,12 +178,25 @@ function Reports({ owner }: { owner: string }) {
           {t('Loading your financial report...')}
         </Card>
       ) : query.isError ? (
-        <ErrorNotice
-          message={query.error.message}
-          retry={() => void query.refetch()}
-        />
+        <div className="space-y-2">
+          <ErrorNotice
+            message={query.error.message}
+            retry={() => void query.refetch()}
+          />
+          {query.error.message === 'Set an exchange rate in Settings.' && (
+            <Link
+              to="/settings"
+              className="text-sm font-medium text-primary underline"
+            >
+              {t('Currency preferences')}
+            </Link>
+          )}
+        </div>
       ) : (
         <>
+          <p className="text-sm text-muted-foreground">
+            {t('Combined USD and NIO activity using recorded exchange rates.')}
+          </p>
           <ReportSummary report={query.data} />
           <ComparisonTable report={query.data} previousRange={comparison} />
           <Suspense

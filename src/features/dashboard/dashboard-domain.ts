@@ -29,14 +29,7 @@ const pointSchema = z.object({
 })
 
 export const snapshotSchema = z.object({
-  summaries: z
-    .array(summarySchema)
-    .length(2)
-    .refine(
-      (rows) =>
-        rows.some((row) => row.currency === 'NIO') &&
-        rows.some((row) => row.currency === 'USD'),
-    ),
+  summaries: z.array(summarySchema).length(1),
   granularity: z.enum(['day', 'month', 'year']),
   timeline: z.array(pointSchema),
   categories: z.array(

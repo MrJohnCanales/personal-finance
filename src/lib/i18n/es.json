@@ -381,5 +381,20 @@
   "No target date": "Sin fecha objetivo",
   "Assigned account": "Cuenta asignada",
   "Select an account in the transaction currency.": "Selecciona una cuenta de la misma moneda que la transacción.",
-  "This category is in use or no longer available. Check related records.": "Esta categoría está en uso o ya no está disponible. Revisa los registros relacionados."
+  "This category is in use or no longer available. Check related records.": "Esta categoría está en uso o ya no está disponible. Revisa los registros relacionados.",
+  "Combined balance": "Saldo combinado",
+  "Combined USD and NIO activity using recorded exchange rates.": "Actividad combinada en USD y NIO con los tipos de cambio registrados.",
+  "Reporting currency": "Moneda de informe",
+  "Exchange rate (NIO per USD)": "Tipo de cambio (NIO por USD)",
+  "Use default rate": "Usar tipo de cambio predeterminado",
+  "Enter a positive exchange rate with up to four decimal places.": "Ingresa un tipo de cambio positivo con hasta cuatro decimales.",
+  "Set an exchange rate in Settings.": "Configura un tipo de cambio en Ajustes.",
+  "Unable to load currency preferences.": "No se pudieron cargar las preferencias de moneda.",
+  "Unable to save currency preferences.": "No se pudieron guardar las preferencias de moneda.",
+  "Currency preferences saved.": "Preferencias de moneda guardadas.",
+  "Currency preferences": "Preferencias de moneda",
+  "Combine income and expenses in your preferred currency using recorded exchange rates.": "Combina los ingresos y gastos en tu moneda preferida con los tipos de cambio registrados.",
+  "Saving applies this rate to transactions without a recorded rate, including existing transactions. Previously recorded rates are preserved.": "Al guardar, este tipo de cambio se aplica a las transacciones sin un tipo de cambio registrado, incluidas las existentes. Los tipos de cambio ya registrados se conservan.",
+  "Loading currency preferences...": "Cargando preferencias de moneda...",
+  "Leave blank to keep the recorded rate or use your default rate for new transactions.": "Deja el campo vac?o para conservar el tipo de cambio registrado o usar el predeterminado en transacciones nuevas."
 }

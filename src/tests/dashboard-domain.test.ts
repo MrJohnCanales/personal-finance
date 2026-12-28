@@ -66,7 +66,7 @@ describe('Dashboard domain', () => {
       count: 1,
     }
     const snapshot = {
-      summaries: [nio, { ...nio, currency: 'USD' }],
+      summaries: [nio],
       granularity: 'day',
       timeline: [],
       categories: [],
@@ -79,10 +79,7 @@ describe('Dashboard domain', () => {
     expect(
       snapshotSchema.safeParse({
         ...snapshot,
-        summaries: [
-          { ...nio, income: 10 },
-          { ...nio, currency: 'USD' },
-        ],
+        summaries: [{ ...nio, income: 10 }],
       }).success,
     ).toBe(false)
   })

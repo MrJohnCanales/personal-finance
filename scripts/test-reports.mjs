@@ -52,7 +52,7 @@ try {
   assert.ok(client, 'Use a valid Supabase URL and public API key.')
   owner = await signIn(env.TEST_USER_A_EMAIL, env.TEST_USER_A_PASSWORD)
   const selection = {
-    range: { from: '2099-06-01', to: '2099-06-30' },
+    range: { from: '1900-06-01', to: '1900-06-30' },
     period: 'custom',
     currency: 'NIO',
     granularity: 'month',
@@ -73,18 +73,19 @@ try {
   categoryIds.push(expense)
   const max = BigInt(Number.MAX_SAFE_INTEGER)
   for (const [date, kind, currency, amount] of [
-    ['2099-05-01', 'income', 'NIO', '90.12'],
-    ['2099-05-31', 'income', 'NIO', '125.25'],
-    ['2099-06-01', 'income', 'NIO', '90071992547409.91'],
-    ['2099-06-02', 'income', 'NIO', '90071992547409.91'],
-    ['2099-06-30', 'expense', 'NIO', '12.34'],
-    ['2099-06-30', 'expense', 'USD', '45.67'],
-    ['2099-07-01', 'income', 'NIO', '99.99'],
+    ['1900-05-01', 'income', 'NIO', '90.12'],
+    ['1900-05-31', 'income', 'NIO', '125.25'],
+    ['1900-06-01', 'income', 'NIO', '90071992547409.91'],
+    ['1900-06-02', 'income', 'NIO', '90071992547409.91'],
+    ['1900-06-30', 'expense', 'NIO', '12.34'],
+    ['1900-06-30', 'expense', 'USD', '45.67'],
+    ['1900-07-01', 'income', 'NIO', '99.99'],
   ]) {
     await transactionModule.saveTransaction(owner, {
       kind,
       currency,
       amount,
+      exchange_rate: '40.0000',
       transaction_date: date,
       category_id: kind === 'income' ? income : expense,
       description: marker,
@@ -93,11 +94,11 @@ try {
 
   const report = await reportModule.loadReport(owner, selection, signal)
   delta(before.current, report.current, 'income', max * 2n)
-  delta(before.current, report.current, 'expenses', 1234n)
-  delta(before.current, report.current, 'net', max * 2n - 1234n)
+  delta(before.current, report.current, 'expenses', 183914n)
+  delta(before.current, report.current, 'net', max * 2n - 183914n)
   assert.equal(
     report.current.count - before.current.count,
-    3,
+    4,
     'Current report count',
   )
   assert.ok(before.previous && report.previous, 'Previous report expected')
@@ -115,10 +116,10 @@ try {
   )
   assert.equal(
     report.categories.find((row) => row.id === expense)?.amount,
-    '1234',
+    '183914',
     'Expense category total',
   )
-  const month = report.trend.find((row) => row.date === '2099-06-01')
+  const month = report.trend.find((row) => row.date === '1900-06-01')
   assert.ok(
     month && month.net === report.current.net,
     'Monthly trend matches current totals.',
@@ -129,17 +130,27 @@ try {
     signal,
   )
   assert.equal(
-    yearly.trend.find((row) => row.date === '2099-01-01')?.net,
+    yearly.trend.find((row) => row.date === '1900-01-01')?.net,
     report.current.net,
     'Yearly trend matches current totals.',
   )
   const usdReport = await reportModule.loadReport(owner, usdSelection, signal)
-  delta(usdBefore.current, usdReport.current, 'income', 0n)
-  delta(usdBefore.current, usdReport.current, 'expenses', 4567n)
-  delta(usdBefore.current, usdReport.current, 'net', -4567n)
+  delta(
+    usdBefore.current,
+    usdReport.current,
+    'income',
+    2n * ((max + 20n) / 40n),
+  )
+  delta(usdBefore.current, usdReport.current, 'expenses', 4598n)
+  delta(
+    usdBefore.current,
+    usdReport.current,
+    'net',
+    2n * ((max + 20n) / 40n) - 4598n,
+  )
   assert.equal(
     usdReport.categories.find((row) => row.id === expense)?.amount,
-    '4567',
+    '4598',
     'USD category total',
   )
 
@@ -148,7 +159,9 @@ try {
     selection.range,
     signal,
   )
-  for (const currentReport of [report, usdReport]) {
+  for (const currentReport of [report, usdReport].filter(
+    (item) => item.currency === dashboard.summaries[0].currency,
+  )) {
     const totals = dashboard.summaries.find(
       (row) => row.currency === currentReport.currency,
     )
@@ -179,7 +192,7 @@ try {
     signal,
   )
   assert.equal(all.previous, null, 'All-time report has no comparison')
-  const invalid = await client.rpc('report_snapshot', {
+  const invalid = await client.rpc('consolidated_report_snapshot', {
     p_owner: owner,
     p_currency: 'NIO',
     p_from: selection.range.from,
@@ -203,11 +216,21 @@ try {
     p_granularity: 'month',
   }
   await client.auth.signOut({ scope: 'local' })
-  const anon = await client.rpc('report_snapshot', args)
+  const anon = await client.rpc('consolidated_report_snapshot', args)
   assert.ok(anon.error && !anon.data, 'Unauthenticated report rejected.')
   const other = await signIn(env.TEST_USER_B_EMAIL, env.TEST_USER_B_PASSWORD)
   assert.notEqual(owner, other, 'Distinct test accounts required.')
-  const denied = await client.rpc('report_snapshot', args)
+  const preferencesDenied = await client.rpc('save_currency_preferences', {
+    p_owner: owner,
+    p_currency: 'USD',
+    p_rate: 400000,
+  })
+  assert.equal(
+    preferencesDenied.error?.code,
+    '42501',
+    'Cross-owner currency preferences rejected',
+  )
+  const denied = await client.rpc('consolidated_report_snapshot', args)
   assert.equal(
     denied.error?.code,
     '42501',

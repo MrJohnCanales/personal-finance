@@ -75,11 +75,10 @@ async function signIn(client, email, password) {
   return result.data.user.id
 }
 try {
-  const [clientModule, finance, transactions, dashboard] = await Promise.all([
+  const [clientModule, finance, transactions] = await Promise.all([
     server.ssrLoadModule('/src/lib/supabase.ts'),
     server.ssrLoadModule('/src/features/finances/finance-data.ts'),
     server.ssrLoadModule('/src/features/transactions/transaction-data.ts'),
-    server.ssrLoadModule('/src/features/dashboard/dashboard-data.ts'),
   ])
   a = clientModule.supabase
   assert.ok(a, 'Use a valid Supabase URL and public API key.')
@@ -178,7 +177,6 @@ try {
       amount: '0.99',
     }),
   )
-  const range = { from: day, to: date }
   const accountHistory = await transactions.listTransactions(
     owner,
     {
@@ -199,7 +197,14 @@ try {
     accountHistory.rows.every((row) => row.account_id === cash),
     'Only transactions from selected account',
   )
-  const before = await dashboard.loadDashboard(owner, range, signal)
+  const before = valid(
+    await a.rpc('dashboard_snapshot', {
+      p_owner: owner,
+      p_from: day,
+      p_to: date,
+    }),
+    'Currency-scoped dashboard snapshot',
+  )
   const transfer = track(
     'transfers',
     await finance.saveTransfer(owner, {
@@ -211,7 +216,14 @@ try {
       description: marker,
     }),
   )
-  const after = await dashboard.loadDashboard(owner, range, signal)
+  const after = valid(
+    await a.rpc('dashboard_snapshot', {
+      p_owner: owner,
+      p_from: day,
+      p_to: date,
+    }),
+    'Currency-scoped dashboard snapshot',
+  )
   assert.deepEqual(
     after.summaries,
     before.summaries,
