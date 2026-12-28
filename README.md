@@ -55,6 +55,7 @@ The templates use Site URL for the link origin, so configure it for the environm
 | npm run test:dashboard    | Test exact dashboard aggregates and RPC access against local Supabase |
 | npm run test:reports      | Test exact report aggregates and RPC access against local Supabase    |
 | npm run test:finances     | Test financial features, constraints and API isolation locally        |
+| npm run test:pwa          | Verify the production manifest, icons and static-only service worker  |
 | npm run seed:demo         | Add labeled, repeatable demo records to both local test accounts      |
 | npm run build             | Production build in dist                                              |
 | npm run preview           | Preview production build locally                                      |
@@ -82,7 +83,7 @@ The application unit tests cover protected routing, sign-in, session restoration
 - React Router handles browser navigation, and TanStack Query provides server state. Auth identity changes clear its cache, including on logout. Future Cloudflare Pages deployment must preserve SPA route fallback.
 - shadcn/ui is manually initialized through components.json, CSS tokens, aliases and the class utility. Add components only as needed.
 
-PWA installation is reserved for a later milestone. The dashboard and reports share date-period controls and exact monetary formatting utilities.
+The production build supports PWA installation. The dashboard and reports share date-period controls and exact monetary formatting utilities.
 
 ## Transactions and categories
 
@@ -163,6 +164,18 @@ Create a named goal in NIO or USD with a positive target, a manually tracked non
 Run `npm run test:finances` with the configured local disposable accounts. It verifies account balances, transfer constraints and consistency with dashboard totals, account history filters, monthly budget spending, savings progress, weekly and monthly recurrence, concurrent generation, pause/resume, and anonymous and cross-account denial across all five new private tables and three functions. Synthetic records are removed after the suite.
 
 All five versioned migrations are applied locally. All five live API suites, 67 unit and component tests, ESLint, formatting, TypeScript and the production build passed. A headless production browser verified account creation, transfer, account-specific history, transaction assignment, budget spending, recurring generation, savings goal creation, Spanish navigation, mobile and desktop layouts and dark appearance. Synthetic browser records were removed. The existing bundle size warning remains non-blocking; comprehensive keyboard, screen-reader and physical-device testing remain manual.
+
+## Progressive web app
+
+The production build includes a web app manifest, 192px and 512px wallet icons, a maskable icon and a registered service worker using the existing Vite PWA plugin. The installed app opens in a standalone window at the dashboard entry route, where the usual authentication guard applies. The app identity remains Personal Finance across languages.
+
+To test installation locally, run `npm run build`, `npm run test:pwa` and `npm run preview`. Visit the preview URL in Chrome or Edge and use the browser installation control, or open Settings and select **Install app** when a native installation prompt is available. Settings provides English and Spanish instructions for browsers without that prompt, including Safari's Share and Add to Home Screen workflow on iPhone and iPad. Installation requires HTTPS or a localhost origin. Development mode leaves the service worker disabled.
+
+The service worker precaches only compiled JavaScript and CSS, public icons and the manifest. It has no runtime caching or navigation fallback. Authentication, Supabase API requests, invitation and recovery navigation, and private data continue to use the network. An internet connection is required; offline data and offline transaction entry are outside the approved scope. Financial query data remains in memory and is cleared on logout or identity change. The worker removes outdated precaches when it activates. Updated workers wait for existing app windows and tabs to close before activation, allowing users to finish active forms without an automatic reload.
+
+### Milestone 7 verification
+
+All five live API suites, 70 unit and component tests, lint, formatting, TypeScript, the production build and `npm run test:pwa` passed. The build verification checks manifest identity and icon dimensions, service-worker registration, the static precache allowlist and the absence of runtime routes. Application tests cover localized installation instructions, native prompt acceptance and dismissal, and installation status. An isolated headless Chrome session found no installability errors and verified an active controlling service worker, ten public cache entries, authenticated API responses served through the network, protected routes after logout, English and Spanish Settings, dark appearance and 375px and 1440px layouts without horizontal overflow. Actual OS installation and launch on physical devices, Safari installation, screen-reader testing and comprehensive keyboard testing remain manual checks. The existing main-chunk size warning remains non-blocking.
 
 ## Security and financial data
 

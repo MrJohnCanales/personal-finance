@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/app/theme-provider'
 import { LocaleProvider } from '@/app/locale-provider'
 import { AuthProvider } from '@/features/auth/auth-provider'
 import { AppRoutes } from '@/app/routes'
+import { InstallProvider } from '@/app/install-provider'
 
 export default function App() {
   const [queryClient] = useState(() => new QueryClient())
@@ -14,7 +15,9 @@ export default function App() {
         <LocaleProvider>
           <BrowserRouter>
             <AuthProvider>
-              <AppRoutes />
+              <InstallProvider>
+                <AppRoutes />
+              </InstallProvider>
             </AuthProvider>
           </BrowserRouter>
         </LocaleProvider>
