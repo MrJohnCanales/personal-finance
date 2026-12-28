@@ -19,7 +19,7 @@
 5. Reports (completed).
 6. Additional financial features (completed, accounts and transfers, budgets, recurring transactions, and savings goals).
 7. PWA integration (completed).
-8. Security testing and production deployment.
+8. Security testing and production deployment (completed).
 
 English and Spanish localization (completed after Reports). Extend the typed translation catalog when adding user-facing text. Preserve locale-aware dates, amounts and percentages, exact values, currency codes and user-entered text. Keep source identifiers and technical documentation in English. Maintain bilingual invitation and recovery templates, and verify both languages, accessibility and responsive layouts as part of future feature work.
 

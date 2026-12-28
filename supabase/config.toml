@@ -26,3 +26,13 @@ content_path = "./supabase/templates/invite.html"
 subject = "Reset your password / Restablece tu contraseña"
 content_path = "./supabase/templates/recovery.html"
 
+[remotes.production]
+project_id = "ccerkrwntifvlzuuqvtl"
+
+[remotes.production.auth]
+site_url = "https://personal-finance-9re.pages.dev"
+additional_redirect_urls = ["https://personal-finance-9re.pages.dev/auth/confirm"]
+
+[remotes.production.auth.email]
+otp_expiry = 3600
+
