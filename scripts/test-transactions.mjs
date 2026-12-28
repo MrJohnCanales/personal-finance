@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'vite'
+import { assertIntegrationTarget } from './integration-target.mjs'
 
 const {
   VITE_SUPABASE_URL: url,
@@ -18,12 +19,9 @@ assert.ok(
     TEST_USER_A_PASSWORD &&
     TEST_USER_B_EMAIL &&
     TEST_USER_B_PASSWORD,
-  'Configure two dedicated local test accounts in .env.test.local.',
+  'Configure two dedicated integration test accounts.',
 )
-assert.ok(
-  ['localhost', '127.0.0.1'].includes(new URL(url).hostname),
-  'Transaction tests are restricted to local Supabase.',
-)
+assertIntegrationTarget()
 
 const server = await createServer({
   server: { middlewareMode: true, watch: null },
@@ -50,7 +48,7 @@ try {
   )
   const module = await server.ssrLoadModule('/src/lib/supabase.ts')
   client = module.supabase
-  assert.ok(client, 'Use a valid local URL and public API key.')
+  assert.ok(client, 'Use a valid Supabase URL and public API key.')
 
   owner = await signIn(TEST_USER_A_EMAIL, TEST_USER_A_PASSWORD)
   categoryId = await data.saveCategory(owner, { name: marker, kind: 'expense' })

@@ -4,13 +4,14 @@ import { useAuth } from '@/features/auth/auth-context'
 import { PageHeading } from '@/components/layout/page-heading'
 import { cn } from '@/lib/utils'
 import type { Message } from '@/lib/i18n'
+import { Landmark, PieChart, Repeat, Target } from 'lucide-react'
 
 const sections = [
-  { to: 'accounts', label: 'Accounts' },
-  { to: 'budgets', label: 'Budgets' },
-  { to: 'recurring', label: 'Recurring transactions' },
-  { to: 'goals', label: 'Savings goals' },
-] satisfies { to: string; label: Message }[]
+  { to: 'accounts', label: 'Accounts', icon: Landmark },
+  { to: 'budgets', label: 'Budgets', icon: PieChart },
+  { to: 'recurring', label: 'Recurring transactions', icon: Repeat },
+  { to: 'goals', label: 'Savings goals', icon: Target },
+] satisfies { to: string; label: Message; icon: typeof Landmark }[]
 
 export function FinancesLayout() {
   const { session } = useAuth(),
@@ -24,22 +25,25 @@ export function FinancesLayout() {
       />
       <nav
         aria-label={t('Finance sections')}
-        className="flex flex-wrap gap-2 border-b border-border pb-4"
+        className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm lg:grid-cols-4"
       >
-        {sections.map((section) => (
+        {sections.map(({ to, label, icon: Icon }) => (
           <NavLink
-            key={section.to}
-            to={section.to}
+            key={to}
+            to={to}
             className={({ isActive }) =>
               cn(
-                'min-h-11 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted',
+                'flex min-h-14 min-w-0 items-center gap-2 rounded-xl px-2.5 py-2.5 text-sm font-semibold transition-colors hover:bg-muted sm:px-3',
                 isActive
-                  ? 'bg-primary text-primary-foreground hover:bg-primary'
-                  : 'bg-card',
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground',
               )
             }
           >
-            {t(section.label)}
+            <Icon size={20} className="shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words leading-tight">
+              {t(label)}
+            </span>
           </NavLink>
         ))}
       </nav>

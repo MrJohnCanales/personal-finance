@@ -1,8 +1,13 @@
-import type { ReactNode } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Pencil, Plus, Trash2, Inbox } from 'lucide-react'
 import { useLocale } from '@/app/locale-context'
 import { Card } from '@/components/ui/card'
-import { Button, ErrorNotice, Field } from '@/components/ui/form-controls'
+import {
+  Button,
+  ErrorNotice,
+  Field,
+  SuccessNotice,
+} from '@/components/ui/form-controls'
 import type { Currency, Account } from '@/lib/database.types'
 import type { Category } from '@/features/transactions/transaction-domain'
 import type { FieldError } from 'react-hook-form'
@@ -54,10 +59,21 @@ export function FormCard({
   error?: string
 }) {
   const { t } = useLocale()
+  const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    const form = formRef.current
+    if (form && !form.contains(document.activeElement)) {
+      form
+        .querySelector<HTMLElement>(
+          'input:not([type="hidden"]), select, textarea',
+        )
+        ?.focus()
+    }
+  }, [])
   return (
-    <Card className="space-y-4">
+    <Card className="space-y-4 border-primary/35 shadow-md">
       <h3 className="text-lg font-semibold">{t(title)}</h3>
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-4">
         <fieldset disabled={pending} className="grid gap-4 sm:grid-cols-2">
           {children}
         </fieldset>
@@ -220,11 +236,30 @@ export function CategoryOptions({
   )
 }
 
-export function EmptyRecords({ message }: { message: Message }) {
+export function EmptyRecords({
+  message,
+  description,
+}: {
+  message: Message
+  description?: Message
+}) {
   const { t } = useLocale()
   return (
-    <Card className="py-8 text-center text-sm text-muted-foreground">
-      {t(message)}
+    <Card className="flex flex-col items-center gap-2 py-8 text-center">
+      <span className="grid size-12 place-items-center rounded-xl bg-muted text-muted-foreground">
+        <Inbox size={24} aria-hidden="true" />
+      </span>
+      <p className="font-semibold">{t(message)}</p>
+      {description && (
+        <p className="max-w-sm text-sm text-muted-foreground">
+          {t(description)}
+        </p>
+      )}
     </Card>
   )
+}
+
+export function RecordFeedback({ message }: { message: Message | null }) {
+  const { t } = useLocale()
+  return message ? <SuccessNotice message={t(message)} /> : null
 }

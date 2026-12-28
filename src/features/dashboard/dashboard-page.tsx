@@ -7,6 +7,8 @@ import {
   Wallet,
   ReceiptText,
   Plus,
+  ArrowLeftRight,
+  ArrowRight,
 } from 'lucide-react'
 import { Link } from 'react-router'
 import { Card } from '@/components/ui/card'
@@ -38,13 +40,13 @@ function CurrencySummary({
 }) {
   const { t, money, date, count } = useLocale()
   return (
-    <Card className="min-w-0 space-y-5">
+    <Card className="space-y-3 border-border/80">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="grid size-9 place-items-center rounded-lg bg-muted text-primary">
+          <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
             <Wallet size={19} aria-hidden="true" />
           </span>
-          <h2 className="font-semibold">{summary.currency}</h2>
+          <h2 className="font-bold">{summary.currency}</h2>
         </div>
         <span className="text-xs text-muted-foreground">
           {summary.currency === 'NIO'
@@ -52,12 +54,10 @@ function CurrencySummary({
             : t('US dollar')}
         </span>
       </div>
-      <div>
-        <p className="text-sm text-muted-foreground">
-          {t('Available balance')}
-        </p>
+      <div className="rounded-xl bg-primary/5 p-3 sm:p-4">
+        <p className="text-sm text-muted-foreground">{t('Recorded balance')}</p>
         <p
-          className={`mt-1 break-all text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl ${BigInt(summary.balance) < 0n ? 'text-destructive' : 'text-foreground'}`}
+          className={`mt-1 break-all text-2xl font-bold tracking-tight tabular-nums sm:text-3xl ${BigInt(summary.balance) < 0n ? 'text-destructive' : 'text-foreground'}`}
         >
           {money(summary.balance, summary.currency)}
         </p>
@@ -65,8 +65,8 @@ function CurrencySummary({
           {t('As of {date}', { date: date(to) })}
         </p>
       </div>
-      <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-        <div className="min-w-0">
+      <div className="grid grid-cols-2 gap-3 divide-x divide-border">
+        <div className="min-w-0 pr-3">
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <ArrowDownLeft
               size={17}
@@ -100,6 +100,57 @@ function CurrencySummary({
   )
 }
 
+function QuickActions() {
+  const { t } = useLocale()
+  const actions = [
+    {
+      to: '/transactions?new=1&kind=expense',
+      label: 'Record expense',
+      icon: ArrowUpRight,
+      color: 'bg-destructive/10 text-destructive',
+    },
+    {
+      to: '/transactions?new=1&kind=income',
+      label: 'Record income',
+      icon: ArrowDownLeft,
+      color: 'bg-primary/10 text-primary',
+    },
+    {
+      to: '/finances/accounts#transfers',
+      label: 'Transfer money',
+      icon: ArrowLeftRight,
+      color: 'bg-muted text-foreground',
+    },
+  ] as const
+  return (
+    <div
+      role="group"
+      aria-label={t('Quick actions')}
+      className="grid grid-cols-3 gap-2 sm:gap-3"
+    >
+      {actions.map(({ to, label, icon: Icon, color }) => (
+        <Link
+          key={to}
+          to={to}
+          className="flex min-w-0 flex-col items-center gap-2 rounded-2xl border border-border bg-card px-2 py-3 text-center text-xs font-semibold shadow-sm transition-colors hover:border-primary/50 hover:bg-muted/60 sm:flex-row sm:gap-3 sm:px-4 sm:py-4 sm:text-left sm:text-sm"
+        >
+          <span
+            className={`grid size-10 shrink-0 place-items-center rounded-xl ${color}`}
+          >
+            <Icon size={21} aria-hidden="true" />
+          </span>
+          <span className="min-w-0 break-words">{t(label)}</span>
+          <ArrowRight
+            size={17}
+            className="ml-auto hidden shrink-0 text-muted-foreground lg:block"
+            aria-hidden="true"
+          />
+        </Link>
+      ))}
+    </div>
+  )
+}
+
 function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
   const { t, money, date } = useLocale()
   return (
@@ -129,7 +180,7 @@ function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
                 className="flex flex-wrap items-center gap-3 py-3"
               >
                 <span
-                  className={`grid size-10 shrink-0 place-items-center rounded-lg bg-muted ${income ? 'text-primary' : 'text-destructive'}`}
+                  className={`grid size-10 shrink-0 place-items-center rounded-xl ${income ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive'}`}
                 >
                   <Icon size={19} aria-hidden="true" />
                 </span>
@@ -188,11 +239,12 @@ function Dashboard({ owner }: { owner: string }) {
         />
         <Link
           to="/transactions?new=1"
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+          className="hidden min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground sm:inline-flex"
         >
           <Plus size={18} aria-hidden="true" /> {t('New transaction')}
         </Link>
       </div>
+      <QuickActions />
       <FinancialPeriod
         range={range}
         onChange={setRange}
@@ -226,53 +278,69 @@ function Dashboard({ owner }: { owner: string }) {
               'Balances reflect all recorded activity through the end date. Income and expenses reflect the selected period.',
             )}
           </p>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'Current account balances include opening balances, assigned transactions and transfers.',
-              )}
-            </p>
-            <Link
-              to="/finances/accounts"
-              className="text-sm font-semibold text-primary hover:underline"
-            >
-              {t('Account balances')}
-            </Link>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">{t('Financial activity')}</h2>
-            <div
-              role="group"
-              aria-label={t('Chart currency')}
-              className="flex gap-1 rounded-lg border border-border bg-card p-1"
-            >
-              {currencies.map((code) => (
-                <Button
-                  key={code}
-                  className="min-h-10 px-4"
-                  variant={currency === code ? 'primary' : 'secondary'}
-                  aria-pressed={currency === code}
-                  onClick={() => setCurrency(code)}
+          <Link
+            to="/finances/accounts"
+            className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/50 hover:bg-muted/40 sm:p-4"
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Wallet size={21} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm font-semibold">{t('Account balances')}</p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'Current account balances include opening balances, assigned transactions and transfers.',
+                )}
+              </p>
+            </div>
+            <ArrowRight
+              size={19}
+              className="shrink-0 text-primary"
+              aria-hidden="true"
+            />
+          </Link>
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="min-w-0 xl:order-2">
+              <RecentTransactions rows={query.data.recent} />
+            </div>
+            <div className="min-w-0 space-y-4 xl:order-1">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold">
+                  {t('Financial activity')}
+                </h2>
+                <div
+                  role="group"
+                  aria-label={t('Chart currency')}
+                  className="flex gap-1 rounded-lg border border-border bg-card p-1"
                 >
-                  {code}
-                </Button>
-              ))}
+                  {currencies.map((code) => (
+                    <Button
+                      key={code}
+                      className="min-h-10 px-4"
+                      variant={currency === code ? 'primary' : 'secondary'}
+                      aria-pressed={currency === code}
+                      onClick={() => setCurrency(code)}
+                    >
+                      {code}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <Suspense
+                fallback={
+                  <Card role="status" className="text-sm text-muted-foreground">
+                    {t('Loading charts...')}
+                  </Card>
+                }
+              >
+                <DashboardCharts
+                  snapshot={query.data}
+                  currency={currency}
+                  range={range}
+                />
+              </Suspense>
             </div>
           </div>
-          <Suspense
-            fallback={
-              <Card role="status" className="text-sm text-muted-foreground">
-                {t('Loading charts...')}
-              </Card>
-            }
-          >
-            <DashboardCharts
-              snapshot={query.data}
-              currency={currency}
-              range={range}
-            />
-          </Suspense>
-          <RecentTransactions rows={query.data.recent} />
         </>
       )}
     </div>

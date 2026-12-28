@@ -28,28 +28,28 @@
 }
 
 :root {
-  --background: #f6f7f9;
-  --foreground: #17232e;
+  --background: #f3f6f5;
+  --foreground: #172b2a;
   --card: #ffffff;
   --card-foreground: #17232e;
-  --muted: #e9eef0;
-  --muted-foreground: #526371;
-  --border: #dce3e8;
-  --primary: #166b58;
+  --muted: #eaf1ee;
+  --muted-foreground: #526764;
+  --border: #dbe5e1;
+  --primary: #126b57;
   --primary-foreground: #ffffff;
   --destructive: #b42318;
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   color-scheme: light;
 }
 
 .dark {
-  --background: #111920;
-  --foreground: #edf3f5;
-  --card: #19252d;
+  --background: #111b1c;
+  --foreground: #edf5f2;
+  --card: #1b2829;
   --card-foreground: #edf3f5;
-  --muted: #26363f;
-  --muted-foreground: #b1c1ca;
-  --border: #34454e;
+  --muted: #283838;
+  --muted-foreground: #b5c7c3;
+  --border: #354746;
   --primary: #79d9ba;
   --primary-foreground: #102820;
   --destructive: #ff9b91;

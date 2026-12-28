@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useOutletContext } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
 import { Card } from '@/components/ui/card'
 import { Button, Field, ErrorNotice } from '@/components/ui/form-controls'
 import { inputClass } from '@/components/ui/form-controls'
@@ -35,6 +35,7 @@ import {
   FormCard,
   LoadingRecords,
   RecordActions,
+  RecordFeedback,
   SectionHeading,
 } from './finance-ui'
 
@@ -216,10 +217,10 @@ export function RecurringPage() {
       setRecurringActive(owner, id, active),
     onSuccess: refresh,
   })
-  const due =
-    recurring.data?.some(
+  const dueCount =
+    recurring.data?.filter(
       (row) => row.active && row.next_due_date <= localToday(),
-    ) ?? false
+    ).length ?? 0
   const busy = !!(
     editor.editing ||
     editor.deleting ||
@@ -235,13 +236,23 @@ export function RecurringPage() {
         disabled={busy || !categories.data?.length || !accounts.data}
         onAdd={editor.add}
       />
+      <RecordFeedback message={editor.feedback} />
       <p className="text-sm text-muted-foreground">
         {t(
           'Templates with generated transactions can be paused. Delete unused templates only.',
         )}
       </p>
-      <Card className="space-y-3">
-        <h2 className="font-semibold">{t('Generate due transactions')}</h2>
+      <Card className="space-y-3 border-primary/20">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">{t('Generate due transactions')}</h2>
+          {dueCount > 0 && (
+            <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              {dueCount === 1
+                ? t('1 template is due')
+                : t('{count} templates are due', { count: number(dueCount) })}
+            </span>
+          )}
+        </div>
         <p className="text-sm text-muted-foreground">
           {t(
             'Generate transactions through today from active templates. Generated transactions appear in transaction history.',
@@ -249,11 +260,19 @@ export function RecurringPage() {
         </p>
         <Button
           variant="primary"
-          disabled={!due || busy}
-          onClick={() => generate.mutate(undefined)}
+          disabled={!dueCount || busy}
+          onClick={() => {
+            editor.clearFeedback()
+            generate.mutate(undefined)
+          }}
         >
           {t(generate.isPending ? 'Generating...' : 'Generate')}
         </Button>
+        {recurring.isSuccess && dueCount === 0 && (
+          <p className="text-sm text-muted-foreground">
+            {t('No recurring transactions are due.')}
+          </p>
+        )}
         {generate.isSuccess && (
           <p role="status" className="text-sm text-primary">
             {t(
@@ -275,6 +294,19 @@ export function RecurringPage() {
           message={categories.error.message}
           retry={() => void categories.refetch()}
         />
+      )}
+      {categories.isSuccess && !categories.data.length && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-primary/30 bg-primary/5">
+          <p className="text-sm text-muted-foreground">
+            {t('Select or create a category to continue.')}
+          </p>
+          <Link
+            to="/transactions/categories"
+            className="text-sm font-semibold text-primary hover:underline"
+          >
+            {t('Manage categories')}
+          </Link>
+        </Card>
       )}
       {accounts.isError && (
         <ErrorNotice
@@ -311,7 +343,10 @@ export function RecurringPage() {
           retry={() => void recurring.refetch()}
         />
       ) : !recurring.data.length ? (
-        <EmptyRecords message="No recurring templates yet." />
+        <EmptyRecords
+          message="No recurring templates yet."
+          description="Set up a template for income or expenses that repeat."
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {[...recurring.data]

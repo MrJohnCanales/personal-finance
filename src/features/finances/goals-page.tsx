@@ -21,6 +21,7 @@ import {
   FormCard,
   LoadingRecords,
   RecordActions,
+  RecordFeedback,
   SectionHeading,
 } from './finance-ui'
 
@@ -122,6 +123,7 @@ export function GoalsPage() {
         disabled={busy}
         onAdd={editor.add}
       />
+      <RecordFeedback message={editor.feedback} />
       {editor.editing && (
         <GoalForm
           key={editor.editing === 'new' ? 'new' : editor.editing.id}
@@ -148,7 +150,10 @@ export function GoalsPage() {
           retry={() => void goals.refetch()}
         />
       ) : !goals.data.length ? (
-        <EmptyRecords message="No savings goals yet." />
+        <EmptyRecords
+          message="No savings goals yet."
+          description="Set a target and track how much you save toward it."
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {goals.data.map((goal) => {

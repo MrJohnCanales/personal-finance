@@ -1,8 +1,6 @@
 import { useLocale } from '@/app/locale-context'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from 'react-router'
 import { Plus, Pencil, Trash2, ArrowLeft } from 'lucide-react'
 import { useAuth } from '@/features/auth/auth-context'
@@ -10,100 +8,19 @@ import { Card } from '@/components/ui/card'
 import {
   Button,
   ErrorNotice,
-  Field,
-  inputClass,
+  SuccessNotice,
 } from '@/components/ui/form-controls'
 import { PageHeading } from '@/components/layout/page-heading'
 import {
-  categorySchema,
   kinds,
   type Category,
-  type CategoryValues,
 } from '@/features/transactions/transaction-domain'
 import {
   categoryKey,
   deleteCategory,
   listCategories,
-  saveCategory,
-  transactionKey,
 } from '@/features/transactions/transaction-data'
-
-function CategoryForm({
-  owner,
-  category,
-  onClose,
-}: {
-  owner: string
-  category?: Category
-  onClose: () => void
-}) {
-  const { t } = useLocale()
-  const queryClient = useQueryClient()
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<CategoryValues>({
-    resolver: zodResolver(categorySchema),
-    defaultValues: {
-      name: category?.name ?? '',
-      kind: category?.kind ?? 'expense',
-    },
-  })
-  const save = useMutation({
-    mutationFn: (values: CategoryValues) =>
-      saveCategory(owner, values, category?.id),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: categoryKey(owner) }),
-        queryClient.invalidateQueries({ queryKey: transactionKey(owner) }),
-      ])
-      onClose()
-    },
-  })
-  return (
-    <Card className="space-y-4">
-      <h2 className="text-lg font-semibold">
-        {category ? t('Edit category') : t('New category')}
-      </h2>
-      <form
-        className="space-y-4"
-        onSubmit={handleSubmit((values) => save.mutate(values))}
-        noValidate
-      >
-        <fieldset
-          disabled={save.isPending}
-          className="grid gap-4 sm:grid-cols-2"
-        >
-          <Field label={t('Category name')} error={errors.name?.message}>
-            <input
-              {...register('name')}
-              className={inputClass}
-              maxLength={80}
-              autoFocus
-              aria-invalid={Boolean(errors.name)}
-            />
-          </Field>
-          <Field label={t('Type')} error={errors.kind?.message}>
-            <select {...register('kind')} className={inputClass}>
-              <option value="expense">{t('Expense')}</option>
-              <option value="income">{t('Income')}</option>
-            </select>
-          </Field>
-        </fieldset>
-        {save.isError && <ErrorNotice message={save.error.message} />}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button onClick={onClose} disabled={save.isPending}>
-            {t('Cancel')}
-          </Button>
-          <Button variant="primary" type="submit" disabled={save.isPending}>
-            {save.isPending ? t('Saving...') : t('Save category')}
-          </Button>
-        </div>
-      </form>
-    </Card>
-  )
-}
+import { CategoryForm } from './category-form'
 
 function CategoryManager({ owner }: { owner: string }) {
   const { t, number } = useLocale()
@@ -114,11 +31,15 @@ function CategoryManager({ owner }: { owner: string }) {
   })
   const [editing, setEditing] = useState<Category | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Category | null>(null)
+  const [notice, setNotice] = useState<
+    'Category created.' | 'Changes saved.' | 'Record deleted.' | null
+  >(null)
   const remove = useMutation({
     mutationFn: (id: string) => deleteCategory(owner, id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: categoryKey(owner) })
       setDeleting(null)
+      setNotice('Record deleted.')
     },
   })
   return (
@@ -137,6 +58,7 @@ function CategoryManager({ owner }: { owner: string }) {
         <Button
           variant="primary"
           onClick={() => {
+            setNotice(null)
             setEditing('new')
             setDeleting(null)
           }}
@@ -145,11 +67,17 @@ function CategoryManager({ owner }: { owner: string }) {
           <Plus size={18} aria-hidden="true" /> {t('New category')}
         </Button>
       </div>
+      {notice && <SuccessNotice message={t(notice)} />}
       {editing && (
         <CategoryForm
           key={editing === 'new' ? 'new' : editing.id}
           owner={owner}
           category={editing === 'new' ? undefined : editing}
+          onSaved={() =>
+            setNotice(
+              editing === 'new' ? 'Category created.' : 'Changes saved.',
+            )
+          }
           onClose={() => setEditing(null)}
         />
       )}

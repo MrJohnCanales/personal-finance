@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+import { assertIntegrationTarget } from './integration-target.mjs'
 
 const {
   VITE_SUPABASE_URL: url,
@@ -18,27 +19,9 @@ if (
   !TEST_USER_B_EMAIL ||
   !TEST_USER_B_PASSWORD
 ) {
-  throw new Error(
-    'Configure two dedicated local test accounts in .env.test.local.',
-  )
+  throw new Error('Configure two dedicated integration test accounts.')
 }
-assert.ok(
-  ['localhost', '127.0.0.1'].includes(new URL(url).hostname),
-  'RLS tests are restricted to local Supabase.',
-)
-const isPublic =
-  key.startsWith('sb_publishable_') ||
-  (() => {
-    try {
-      return (
-        JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString())
-          .role === 'anon'
-      )
-    } catch {
-      return false
-    }
-  })()
-assert.ok(isPublic, 'Use a publishable or legacy anon key.')
+assertIntegrationTarget()
 
 const client = () =>
   createClient(url, key, {

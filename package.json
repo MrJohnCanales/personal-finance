@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:production": "tsc -b && vite build --mode production-hosted",
     "lint": "eslint .",
     "preview": "vite preview",
     "format": "prettier --write .",
@@ -19,7 +20,9 @@
     "seed:demo": "node --env-file=.env.test.local scripts/seed-demo.mjs",
     "test:reports": "node --env-file=.env.test.local scripts/test-reports.mjs",
     "test:finances": "node --env-file=.env.test.local scripts/test-finances.mjs",
-    "test:pwa": "node scripts/test-pwa.mjs"
+    "test:pwa": "node scripts/test-pwa.mjs",
+    "test:security": "node scripts/test-production.mjs",
+    "test:hosted": "node --env-file=.env.test.production.local scripts/test-hosted.mjs --hosted"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.29",
