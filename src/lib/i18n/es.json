@@ -396,5 +396,5 @@
   "Combine income and expenses in your preferred currency using recorded exchange rates.": "Combina los ingresos y gastos en tu moneda preferida con los tipos de cambio registrados.",
   "Saving applies this rate to transactions without a recorded rate, including existing transactions. Previously recorded rates are preserved.": "Al guardar, este tipo de cambio se aplica a las transacciones sin un tipo de cambio registrado, incluidas las existentes. Los tipos de cambio ya registrados se conservan.",
   "Loading currency preferences...": "Cargando preferencias de moneda...",
-  "Leave blank to keep the recorded rate or use your default rate for new transactions.": "Deja el campo vac?o para conservar el tipo de cambio registrado o usar el predeterminado en transacciones nuevas."
+  "Leave blank to keep the recorded rate or use your default rate for new transactions.": "Deja el campo vacío para conservar el tipo de cambio registrado o usar el predeterminado en transacciones nuevas."
 }

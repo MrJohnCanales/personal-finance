@@ -102,7 +102,7 @@ Milestone 3 local verification passed both live API suites, 31 unit and componen
 
 ## Consolidated currency reporting
 
-USD is the default reporting currency. In Settings, choose USD or NIO and enter the number of Nicaraguan c?rdobas per US dollar, with up to four decimal places. The saved rate applies to new transactions, including generated recurring transactions. Each transaction can override it. Saving preferences also assigns the entered rate to previously unrated transactions. Review historic exchange rates and edit individual transactions when needed before relying on combined totals. A report requiring an unrated conversion prompts the user to configure settings.
+USD is the default reporting currency. In Settings, choose USD or NIO and enter the number of Nicaraguan córdobas per US dollar, with up to four decimal places. The saved rate applies to new transactions, including generated recurring transactions. Each transaction can override it. Saving preferences also assigns the entered rate to previously unrated transactions. Review historic exchange rates and edit individual transactions when needed before relying on combined totals. A report requiring an unrated conversion prompts the user to configure settings.
 
 Transactions preserve original amounts and currency. Rates are exact integer ten-thousandths of NIO per USD, and PostgreSQL converts and rounds each transaction to the nearest reporting-currency minor unit before aggregation. Changes to the default rate never revalue transactions that already have a stored rate. Reports, category totals, comparisons and dashboard charts use these conversions. The report currency selector changes the denomination of combined totals. Accounts, same-currency transfers, budgets and savings goals retain their own currencies. Opening account balances and transfers remain excluded from transaction-based reports.
 
@@ -112,7 +112,7 @@ The migration retains the original currency-scoped RPCs for previously deployed 
 type scripts\test-currency-conversion.sql | docker exec -i supabase_db_personal-finance psql -U postgres -d postgres -v ON_ERROR_STOP=1
 ```
 
-Local verification passed all 77 application tests, all five public API suites, the local transactional currency test, the database catalog security audit and schema lint, ESLint, formatting, TypeScript, the production build, PWA and artifact security checks. An isolated headless Chrome session verified a USD 2,000 income and NIO 16,425 expense at an explicitly set rate of 36.5000, resulting in USD 1,550 on the dashboard and report. Both languages and 375px and 1440px layouts were checked. The disposable browser user and synthetic records were removed. The hosted migration and frontend deployment are pending approval.
+Local verification passed all 77 application tests, all five public API suites, the local transactional currency test, the database catalog security audit and schema lint, ESLint, formatting, TypeScript, the production build, PWA and artifact security checks. An isolated headless Chrome session verified a USD 2,000 income and NIO 16,425 expense at an explicitly set rate of 36.5000, resulting in USD 1,550 on the dashboard and report. Both languages and 375px and 1440px layouts were checked. The disposable browser user and synthetic records were removed. The hosted release is verified in the production deployment record.
 
 ## Dashboard
 
@@ -253,7 +253,7 @@ The dependency audit found zero production vulnerabilities. Four moderate develo
 
 Local browser security verification passed with the production preview headers. Chrome blocked an inline script, rendered a synthetic HTML-like category name as literal text, allowed the intended authenticated API and charts, retained only public static assets in Cache Storage, and enforced logout and protected-route navigation. The synthetic category was removed. The final pre-deployment UX and security verification passed all 74 application tests, the five local public API suites, ESLint, formatting, TypeScript, database lint, the catalog audit, PWA and production artifact security checks.
 
-### Production deployment record
+### Initial production deployment record
 
 - Public app origin: `https://personal-finance-9re.pages.dev/`.
 - Cloudflare production deployment: `7fe8107d-4b06-4247-9986-f35f9a54f7dd`, branch `main`, source commit `12ca27eee2e46639b35416b62f870ec36669296d`. The local Supabase production configuration was updated separately as part of provisioning. The build used the hosted publishable key and only static assets were uploaded.
@@ -263,5 +263,14 @@ Local browser security verification passed with the production preview headers. 
 - HTTPS verification passed for all seven checked SPA routes, configured security headers, manifest, icons, service-worker delivery and immutable fingerprinted asset caching. A separate isolated Chrome session used a temporary hosted user to verify the published application, protected routes, login, exact transaction creation with inline category creation, PWA installability, network-only private API responses, the ten public cache entries, both languages, dark appearance, mobile and desktop layouts, and logout. The disposable browser user and synthetic records were removed.
 - Gmail SMTP is enabled, both bilingual email subjects and template bodies are applied, and a subsequent configuration check confirmed that the hosted project matches the declared properties. The approved first account invitation was delivered, and a read-only administrative check confirmed the user's email, password setup and sign-in. A separate disposable hosted account verified the published English invitation and Spanish recovery workflows with generated one-time links, explicit confirmation, token-fragment removal, password replacement, old-password rejection and logout. The test account was removed and no additional test emails were sent. Public and anonymous signup are disabled.
 - Direct recovery-email receipt, physical-device installation and full assistive-technology testing remain manual checks. Milestone 8 is complete.
+
+### Consolidated currency production release (December 28, 2026)
+
+- Public app origin: `https://personal-finance-9re.pages.dev/`.
+- Cloudflare deployment `2090cf07-dc9b-4885-ac49-bb3477858032` published the consolidated currency release from merged main commit `ee6cf23aa126e160d4db2f28f305af2899e80223` ([PR #1](https://github.com/MrJohnCanales/personal-finance/pull/1)). The initial deployment is available as the rollback target `7fe8107d-4b06-4247-9986-f35f9a54f7dd`.
+- Hosted Supabase migration `202612280001_consolidated_currencies.sql` applied successfully. The subsequent dry run found no pending migrations or seeds. The read-only catalog security audit and public-schema lint passed.
+- All five hosted public API suites passed with two disposable accounts, including anonymous signup rejection, RLS, original account balances, combined reports and exact amounts. A separate hosted currency assertion verified missing-rate handling, setting the initial rate, USD 1,550 net balance and historical totals after changing the default rate. Both disposable users and their records were removed.
+- The hosted build, PWA and artifact security checks passed. The existing main-chunk size warning remains non-blocking. The public origin served the expected new build on all seven checked SPA routes, with the required security headers, manifest, service worker, icons and immutable fingerprinted assets.
+- Isolated Chrome verification on the published origin confirmed protected-route login, saving the exchange rate, USD and NIO combined reports, English and Spanish, 375px and 1440px layouts, static-only PWA caching and logout. The disposable browser user and generated records were removed. No default exchange rate was invented for real users. Configure the applicable rate in Settings.
 
 See AGENTS.md for ongoing development requirements.
