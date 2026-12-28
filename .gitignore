@@ -30,3 +30,14 @@ dist-ssr
 !.env.test.example
 supabase/.temp/
 supabase/.branches/
+
+# Private keys and local database backups
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+*.backup
+*.sqlite
+*.sqlite3
+*.db
