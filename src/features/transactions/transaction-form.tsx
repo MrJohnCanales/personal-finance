@@ -1,3 +1,4 @@
+import { formatExchangeRate } from '@/lib/exchange-rate'
 import { useLocale } from '@/app/locale-context'
 import type { Account } from '@/lib/database.types'
 import { AccountOptions } from '@/features/finances/finance-ui'
@@ -69,6 +70,9 @@ export function TransactionForm({
         : (initialAccount?.id ?? ''),
       amount: transaction ? decimalAmount(transaction.amount_minor) : '',
       currency: transaction?.currency ?? initialAccount?.currency ?? 'NIO',
+      exchange_rate: transaction?.exchange_rate
+        ? formatExchangeRate(transaction.exchange_rate)
+        : '',
       description: transaction?.description ?? '',
       transaction_date: transaction?.transaction_date ?? localToday(),
     },
@@ -209,6 +213,24 @@ export function TransactionForm({
             </div>
             <p className="text-xs text-muted-foreground">
               {t('Enter decimals without thousands separators.')}
+            </p>
+          </div>
+          <div className="sm:col-span-2 space-y-1.5">
+            <Field
+              label={t('Exchange rate (NIO per USD)')}
+              error={errors.exchange_rate?.message}
+            >
+              <input
+                {...register('exchange_rate')}
+                className={inputClass}
+                inputMode="decimal"
+                placeholder={t('Use default rate')}
+              />
+            </Field>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'Leave blank to keep the recorded rate or use your default rate for new transactions.',
+              )}
             </p>
           </div>
           <div className="space-y-1.5 sm:col-span-2">

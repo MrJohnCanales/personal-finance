@@ -17,7 +17,7 @@ export async function loadReport(
   if (!supabase) throw new Error('Supabase configuration is required.')
   const previous = previousRange(selection.range, selection.period)
   const { data, error } = await supabase
-    .rpc('report_snapshot', {
+    .rpc('consolidated_report_snapshot', {
       p_owner: owner,
       p_currency: selection.currency,
       p_from: selection.range.from,
@@ -27,11 +27,17 @@ export async function loadReport(
       p_granularity: selection.granularity,
     })
     .abortSignal(signal)
-  if (error) throw new Error('Unable to load your report.')
+  if (error)
+    throw new Error(
+      error.message === 'Set an exchange rate in Settings.'
+        ? error.message
+        : 'Unable to load your report.',
+    )
   const result = reportSchema.safeParse(data)
   if (
     !result.success ||
-    result.data.currency !== selection.currency ||
+    (selection.currency !== null &&
+      result.data.currency !== selection.currency) ||
     result.data.granularity !== selection.granularity
   )
     throw new Error('Unable to read report data.')

@@ -32,20 +32,12 @@ vi.mock('@/features/dashboard/dashboard-charts', () => ({
 const snapshot: DashboardSnapshot = {
   summaries: [
     {
-      currency: 'NIO',
+      currency: 'USD',
       income: '18014398509481982',
       expenses: '125',
-      balance: '18014398509481857',
-      opening: '0',
+      balance: '18014398509481957',
+      opening: '100',
       count: 2,
-    },
-    {
-      currency: 'USD',
-      income: '0',
-      expenses: '123',
-      balance: '-123',
-      opening: '0',
-      count: 1,
     },
   ],
   granularity: 'day',
@@ -101,12 +93,12 @@ beforeEach(() => {
 })
 
 describe('Dashboard view', () => {
-  it('shows separate currencies, exact balance totals, recent activity and quick entry', async () => {
+  it('shows combined currency, exact balance totals, recent activity and quick entry', async () => {
     show()
     expect(
-      await screen.findByText('NIO 180,143,985,094,818.57'),
+      await screen.findByText('USD 180,143,985,094,819.57'),
     ).toBeInTheDocument()
-    expect(screen.getByText('USD -1.23')).toBeInTheDocument()
+    expect(screen.getByText('USD 180,143,985,094,818.57')).toBeInTheDocument()
     expect(screen.getByText('Demo purchase')).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'New transaction' }),
@@ -117,7 +109,7 @@ describe('Dashboard view', () => {
       expect.any(AbortSignal),
     )
   })
-  it('changes periods, validates custom dates and changes chart currency', async () => {
+  it('changes periods, validates custom dates and uses the reporting currency', async () => {
     const user = userEvent.setup()
     show()
     await screen.findByText('Demo purchase')
@@ -154,9 +146,8 @@ describe('Dashboard view', () => {
         expect.any(AbortSignal),
       ),
     )
-    await user.click(await screen.findByRole('button', { name: 'USD' }))
     expect(
-      screen.getByRole('region', { name: 'Selected chart currency' }),
+      await screen.findByRole('region', { name: 'Selected chart currency' }),
     ).toHaveTextContent('USD')
   })
   it('displays an error and retries the dashboard request', async () => {

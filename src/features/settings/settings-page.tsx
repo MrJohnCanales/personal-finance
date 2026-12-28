@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { PageHeading } from '@/components/layout/page-heading'
 import { LanguageSelect } from '@/components/ui/language-select'
 import type { Message } from '@/lib/i18n'
+import { CurrencyPreferences } from './currency-preferences'
 import { InstallPanel } from './install-panel'
 
 const options = [
@@ -57,6 +58,7 @@ export function SettingsPage() {
         </p>
         <LanguageSelect />
       </Card>
+      <CurrencyPreferences />
       <InstallPanel />
       <AccountPanel />
     </>

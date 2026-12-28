@@ -104,7 +104,7 @@ beforeEach(() => {
   load.mockImplementation(
     async (_owner: string, selection: ReportSelection) => ({
       ...snapshot,
-      currency: selection.currency,
+      currency: selection.currency ?? 'USD',
       granularity: selection.granularity,
       previous: selection.period === 'all-time' ? null : snapshot.previous,
     }),
@@ -124,7 +124,7 @@ describe('Reports view', () => {
     expect(screen.getByText('Groceries')).toBeInTheDocument()
     expect(screen.getByText('100.00% de los gastos')).toBeInTheDocument()
     expect(
-      screen.getAllByText('NIO 180,143,985,094,819.82').length,
+      screen.getAllByText('USD 180,143,985,094,819.82').length,
     ).toBeGreaterThan(0)
   })
   it('renders exact summaries, comparison, category shares and report details', async () => {
@@ -133,7 +133,7 @@ describe('Reports view', () => {
       await screen.findByRole('heading', { name: 'Period comparison' }),
     ).toBeInTheDocument()
     expect(
-      screen.getAllByText('NIO 180,143,985,094,819.82').length,
+      screen.getAllByText('USD 180,143,985,094,819.82').length,
     ).toBeGreaterThan(0)
     expect(screen.getAllByText('50.00%').length).toBeGreaterThan(0)
     expect(screen.getByText('Groceries')).toBeInTheDocument()
@@ -146,7 +146,7 @@ describe('Reports view', () => {
       {
         range: presetRange('this-month'),
         period: 'this-month',
-        currency: 'NIO',
+        currency: null,
         granularity: 'month',
       },
       expect.any(AbortSignal),
@@ -156,11 +156,11 @@ describe('Reports view', () => {
     const user = userEvent.setup()
     show()
     await screen.findByText('Groceries')
-    await user.click(screen.getByRole('button', { name: 'USD' }))
+    await user.click(screen.getByRole('button', { name: 'NIO' }))
     await waitFor(() =>
       expect(load).toHaveBeenLastCalledWith(
         'owner-a',
-        expect.objectContaining({ currency: 'USD' }),
+        expect.objectContaining({ currency: 'NIO' }),
         expect.any(AbortSignal),
       ),
     )
@@ -168,7 +168,7 @@ describe('Reports view', () => {
     await waitFor(() =>
       expect(load).toHaveBeenLastCalledWith(
         'owner-a',
-        expect.objectContaining({ currency: 'USD', granularity: 'year' }),
+        expect.objectContaining({ currency: 'NIO', granularity: 'year' }),
         expect.any(AbortSignal),
       ),
     )

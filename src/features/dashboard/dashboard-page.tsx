@@ -13,10 +13,8 @@ import {
 import { Link } from 'react-router'
 import { Card } from '@/components/ui/card'
 import { PageHeading } from '@/components/layout/page-heading'
-import { Button, ErrorNotice } from '@/components/ui/form-controls'
+import { ErrorNotice } from '@/components/ui/form-controls'
 import { useAuth } from '@/features/auth/auth-context'
-import { currencies } from '@/features/transactions/transaction-domain'
-import type { Currency } from '@/lib/database.types'
 import { dashboardKey, loadDashboard } from './dashboard-data'
 import {
   presetRange,
@@ -46,13 +44,10 @@ function CurrencySummary({
           <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
             <Wallet size={19} aria-hidden="true" />
           </span>
-          <h2 className="font-bold">{summary.currency}</h2>
+          <h2 className="font-bold">
+            {t('Combined balance')} ? {summary.currency}
+          </h2>
         </div>
-        <span className="text-xs text-muted-foreground">
-          {summary.currency === 'NIO'
-            ? t('Nicaraguan córdoba')
-            : t('US dollar')}
-        </span>
       </div>
       <div className="rounded-xl bg-primary/5 p-3 sm:p-4">
         <p className="text-sm text-muted-foreground">{t('Recorded balance')}</p>
@@ -92,6 +87,17 @@ function CurrencySummary({
             {money(summary.expenses, summary.currency)}
           </p>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <span className="text-sm text-muted-foreground">
+          {t('Period net balance')}
+        </span>
+        <span className="break-all font-semibold tabular-nums">
+          {money(
+            (BigInt(summary.income) - BigInt(summary.expenses)).toString(),
+            summary.currency,
+          )}
+        </span>
       </div>
       <p className="text-xs text-muted-foreground">
         {count(summary.count, true)}
@@ -225,7 +231,6 @@ function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
 function Dashboard({ owner }: { owner: string }) {
   const { t } = useLocale()
   const [range, setRange] = useState<DateRange>(() => presetRange('this-month'))
-  const [currency, setCurrency] = useState<Currency>('NIO')
   const query = useQuery({
     queryKey: dashboardKey(owner, range),
     queryFn: ({ signal }) => loadDashboard(owner, range, signal),
@@ -258,13 +263,23 @@ function Dashboard({ owner }: { owner: string }) {
           {t('Loading your financial overview...')}
         </Card>
       ) : query.isError ? (
-        <ErrorNotice
-          message={query.error.message}
-          retry={() => void query.refetch()}
-        />
+        <div className="space-y-2">
+          <ErrorNotice
+            message={query.error.message}
+            retry={() => void query.refetch()}
+          />
+          {query.error.message === 'Set an exchange rate in Settings.' && (
+            <Link
+              to="/settings"
+              className="text-sm font-medium text-primary underline"
+            >
+              {t('Currency preferences')}
+            </Link>
+          )}
+        </div>
       ) : (
         <>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4">
             {query.data.summaries.map((summary) => (
               <CurrencySummary
                 key={summary.currency}
@@ -274,9 +289,10 @@ function Dashboard({ owner }: { owner: string }) {
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
-            {t(
-              'Balances reflect all recorded activity through the end date. Income and expenses reflect the selected period.',
-            )}
+            {t('Combined USD and NIO activity using recorded exchange rates.')}{' '}
+            <Link to="/settings" className="font-medium text-primary underline">
+              {t('Currency preferences')}
+            </Link>
           </p>
           <Link
             to="/finances/accounts"
@@ -308,23 +324,6 @@ function Dashboard({ owner }: { owner: string }) {
                 <h2 className="text-lg font-semibold">
                   {t('Financial activity')}
                 </h2>
-                <div
-                  role="group"
-                  aria-label={t('Chart currency')}
-                  className="flex gap-1 rounded-lg border border-border bg-card p-1"
-                >
-                  {currencies.map((code) => (
-                    <Button
-                      key={code}
-                      className="min-h-10 px-4"
-                      variant={currency === code ? 'primary' : 'secondary'}
-                      aria-pressed={currency === code}
-                      onClick={() => setCurrency(code)}
-                    >
-                      {code}
-                    </Button>
-                  ))}
-                </div>
               </div>
               <Suspense
                 fallback={
@@ -335,7 +334,7 @@ function Dashboard({ owner }: { owner: string }) {
               >
                 <DashboardCharts
                   snapshot={query.data}
-                  currency={currency}
+                  currency={query.data.summaries[0].currency}
                   range={range}
                 />
               </Suspense>
