@@ -73,6 +73,7 @@ const transaction: Transaction = {
   account_id: null,
   recurring_id: null,
   recurring_due_date: null,
+  exchange_rate: null,
 }
 
 function show(page: React.ReactNode, entry = '/') {

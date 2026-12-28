@@ -85,6 +85,7 @@ export type BudgetValues = z.infer<ReturnType<typeof budgetSchema>>
 
 export function recurringSchema(language: Language) {
   return createTransactionSchema(language)
+    .omit({ exchange_rate: true })
     .omit({ transaction_date: true })
     .extend({
       frequency: z.enum(frequencies),

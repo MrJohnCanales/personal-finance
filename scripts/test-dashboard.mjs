@@ -25,7 +25,7 @@ const categoryIds = []
 const transactionIds = []
 const signal = new AbortController().signal
 const marker = 'M4 test ' + randomUUID()
-const range = { from: '2099-06-01', to: '2099-06-30' }
+const range = { from: '1900-06-01', to: '1900-06-30' }
 const max = BigInt(Number.MAX_SAFE_INTEGER)
 
 async function signIn(email, password) {
@@ -59,7 +59,7 @@ try {
   const data = modules[2]
   owner = await signIn(env.TEST_USER_A_EMAIL, env.TEST_USER_A_PASSWORD)
   const before = await dashboard.loadDashboard(owner, range, signal)
-  const broader = { from: null, to: '2099-06-30' }
+  const broader = { from: null, to: '1900-06-30' }
   const beforeAll = await dashboard.loadDashboard(owner, broader, signal)
   const income = await data.saveCategory(owner, {
     name: marker + ' income',
@@ -73,18 +73,19 @@ try {
   categoryIds.push(expense)
 
   for (const [date, kind, currency, amount] of [
-    ['2099-05-31', 'income', 'NIO', '100.25'],
-    ['2099-06-01', 'income', 'NIO', '90071992547409.91'],
-    ['2099-06-02', 'income', 'NIO', '90071992547409.91'],
-    ['2099-06-30', 'expense', 'NIO', '12.34'],
-    ['2099-06-30', 'expense', 'USD', '45.67'],
-    ['2099-07-01', 'income', 'USD', '99.99'],
+    ['1900-05-31', 'income', 'NIO', '100.25'],
+    ['1900-06-01', 'income', 'NIO', '90071992547409.91'],
+    ['1900-06-02', 'income', 'NIO', '90071992547409.91'],
+    ['1900-06-30', 'expense', 'NIO', '12.34'],
+    ['1900-06-30', 'expense', 'USD', '45.67'],
+    ['1900-07-01', 'income', 'USD', '99.99'],
   ]) {
     transactionIds.push(
       await data.saveTransaction(owner, {
         kind,
         currency,
         amount,
+        exchange_rate: '40.0000',
         category_id: kind === 'income' ? income : expense,
         transaction_date: date,
         description: marker,
@@ -92,37 +93,35 @@ try {
     )
   }
   const after = await dashboard.loadDashboard(owner, range, signal)
-  const nioBefore = summary(before, 'NIO')
-  const nioAfter = summary(after, 'NIO')
-  delta(nioBefore, nioAfter, 'income', max * 2n)
-  delta(nioBefore, nioAfter, 'expenses', 1234n)
-  delta(nioBefore, nioAfter, 'opening', 10025n)
-  delta(nioBefore, nioAfter, 'balance', max * 2n + 10025n - 1234n)
-  assert.equal(nioAfter.count - nioBefore.count, 3, 'NIO period count')
-  const usdBefore = summary(before, 'USD')
-  const usdAfter = summary(after, 'USD')
-  delta(usdBefore, usdAfter, 'income', 0n)
-  delta(usdBefore, usdAfter, 'expenses', 4567n)
-  delta(usdBefore, usdAfter, 'balance', -4567n)
-  assert.equal(usdAfter.count - usdBefore.count, 1, 'USD period count')
+  const currency = before.summaries[0].currency
+  const beforeTotal = summary(before, currency)
+  const afterTotal = summary(after, currency)
+  const incomeAmount = currency === 'USD' ? 2n * ((max + 20n) / 40n) : max * 2n
+  const expenseAmount = currency === 'USD' ? 4598n : 183914n
+  const openingAmount = currency === 'USD' ? 251n : 10025n
+  delta(beforeTotal, afterTotal, 'income', incomeAmount)
+  delta(beforeTotal, afterTotal, 'expenses', expenseAmount)
+  delta(beforeTotal, afterTotal, 'opening', openingAmount)
+  delta(
+    beforeTotal,
+    afterTotal,
+    'balance',
+    incomeAmount + openingAmount - expenseAmount,
+  )
+  assert.equal(afterTotal.count - beforeTotal.count, 4)
+  assert.equal(after.summaries.length, 1)
   assert.equal(after.granularity, 'day')
   assert.equal(
-    after.categories.find((row) => row.id === expense && row.currency === 'NIO')
-      ?.amount,
-    '1234',
-  )
-  assert.equal(
-    after.categories.find((row) => row.id === expense && row.currency === 'USD')
-      ?.amount,
-    '4567',
+    after.categories.find((row) => row.id === expense)?.amount,
+    expenseAmount.toString(),
   )
   const june30 = after.timeline.find(
-    (row) => row.currency === 'NIO' && row.date === '2099-06-30',
+    (row) => row.currency === currency && row.date === '1900-06-30',
   )
-  assert.equal(june30?.balance, nioAfter.balance, 'Timeline closing balance')
+  assert.equal(june30?.balance, afterTotal.balance, 'Timeline closing balance')
   assert.equal(
     after.recent.length,
-    Math.min(5, nioAfter.count + usdAfter.count),
+    Math.min(5, afterTotal.count),
     'Recent limit',
   )
   assert.ok(
@@ -143,24 +142,23 @@ try {
   )
   const afterAll = await dashboard.loadDashboard(owner, broader, signal)
   delta(
-    summary(beforeAll, 'NIO'),
-    summary(afterAll, 'NIO'),
+    summary(beforeAll, currency),
+    summary(afterAll, currency),
     'income',
-    max * 2n + 10025n,
+    incomeAmount + openingAmount,
   )
-  delta(summary(beforeAll, 'USD'), summary(afterAll, 'USD'), 'income', 0n)
-  const invalid = await client.rpc('dashboard_snapshot', {
+  const invalid = await client.rpc('consolidated_dashboard_snapshot', {
     p_owner: owner,
-    p_from: '2099-07-01',
+    p_from: '1900-07-01',
     p_to: range.to,
   })
   assert.equal(invalid.error?.code, '22023', 'Invalid date range rejected')
   console.log(
-    'Live dashboard exact totals, opening and closing balances, date boundaries, currency separation, categories and chart/recent data passed.',
+    'Live dashboard exact totals, opening and closing balances, date boundaries, currency consolidation, categories and chart/recent data passed.',
   )
 
   await client.auth.signOut({ scope: 'local' })
-  const anon = await client.rpc('dashboard_snapshot', {
+  const anon = await client.rpc('consolidated_dashboard_snapshot', {
     p_owner: owner,
     p_from: range.from,
     p_to: range.to,
@@ -168,7 +166,7 @@ try {
   assert.ok(anon.error && !anon.data, 'Anonymous dashboard request denied')
   const other = await signIn(env.TEST_USER_B_EMAIL, env.TEST_USER_B_PASSWORD)
   assert.notEqual(owner, other, 'Distinct test accounts required.')
-  const denied = await client.rpc('dashboard_snapshot', {
+  const denied = await client.rpc('consolidated_dashboard_snapshot', {
     p_owner: owner,
     p_from: range.from,
     p_to: range.to,

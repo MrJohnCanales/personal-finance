@@ -17,7 +17,11 @@ declare
     'public.report_snapshot(uuid,text,date,date,date,date,text)',
     'public.account_balances(uuid,date)',
     'public.budget_snapshot(uuid,date)',
-    'public.generate_due_transactions(uuid,date,uuid)'
+    'public.generate_due_transactions(uuid,date,uuid)',
+    'public.consolidated_dashboard_snapshot(uuid,date,date)',
+    'public.consolidated_report_snapshot(uuid,text,date,date,date,date,text)',
+    'public.convert_minor(bigint,text,text,integer)',
+    'public.save_currency_preferences(uuid,text,integer)'
   ];
 begin
   if exists (
@@ -77,7 +81,16 @@ begin
     raise exception 'Unsafe profile trigger function';
   end if;
 
-  raise notice 'RLS, least-privilege grants and function security verified for all eight private tables and six functions.';
+  function_oid := to_regprocedure('public.apply_transaction_exchange_rate()');
+  if function_oid is null or not exists (
+    select 1 from pg_proc where oid = function_oid and not prosecdef
+      and 'search_path=""' = any(proconfig)
+  ) or has_function_privilege('anon', function_oid, 'EXECUTE')
+    or has_function_privilege('authenticated', function_oid, 'EXECUTE') then
+    raise exception 'Unsafe exchange rate trigger function';
+  end if;
+
+  raise notice 'RLS, least-privilege grants and function security verified for all eight private tables and eleven functions.';
 end;
 $$;
 

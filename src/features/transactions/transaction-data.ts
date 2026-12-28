@@ -1,3 +1,4 @@
+import { parseExchangeRate } from '@/lib/exchange-rate'
 import { supabase } from '@/lib/supabase'
 import {
   pageSize,
@@ -114,12 +115,20 @@ export async function saveTransaction(
   values: TransactionValues,
   id?: string,
 ) {
-  const { amount, account_id, ...fields } = values
+  const { amount, account_id, exchange_rate, ...fields } = values
   const amount_minor = parseMinorUnits(amount)
   if (amount_minor === null) throw new Error('Enter a valid amount.')
+  const rate = exchange_rate?.trim()
+    ? parseExchangeRate(exchange_rate, 'es')
+    : null
+  if (exchange_rate?.trim() && rate === null)
+    throw new Error(
+      'Enter a positive exchange rate with up to four decimal places.',
+    )
   const record = {
     ...fields,
     amount_minor,
+    ...(rate !== null ? { exchange_rate: rate } : {}),
     ...(account_id === undefined ? {} : { account_id: account_id || null }),
   }
   const table = database().from('transactions')

@@ -12,13 +12,18 @@ export async function loadDashboard(
 ) {
   if (!supabase) throw new Error('Supabase configuration is required.')
   const { data, error } = await supabase
-    .rpc('dashboard_snapshot', {
+    .rpc('consolidated_dashboard_snapshot', {
       p_owner: owner,
       p_from: range.from,
       p_to: range.to,
     })
     .abortSignal(signal)
-  if (error) throw new Error('Unable to load your dashboard.')
+  if (error)
+    throw new Error(
+      error.message === 'Set an exchange rate in Settings.'
+        ? error.message
+        : 'Unable to load your dashboard.',
+    )
   const result = snapshotSchema.safeParse(data)
   if (!result.success) throw new Error('Unable to read dashboard data.')
   return result.data

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { parseExchangeRate } from '@/lib/exchange-rate'
 import type { Database } from '@/lib/database.types'
 import { normalizeDecimalInput, parseMinorUnits } from '@/lib/money'
 import type { Language } from '@/lib/i18n'
@@ -34,6 +35,13 @@ export function createTransactionSchema(language: Language = 'en') {
         'Enter a positive amount with up to two decimal places within the supported range.',
       ),
     currency: z.enum(currencies),
+    exchange_rate: z
+      .string()
+      .refine(
+        (value) => !value.trim() || parseExchangeRate(value, language) !== null,
+        'Enter a positive exchange rate with up to four decimal places.',
+      )
+      .optional(),
     description: z.string().trim().max(500, 'Use at most 500 characters.'),
     transaction_date: z.iso.date('Enter a valid date.'),
   })

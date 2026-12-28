@@ -19,7 +19,7 @@ export type Granularity = (typeof granularities)[number]
 export type ReportSelection = {
   range: DateRange
   period: Period
-  currency: Currency
+  currency: Currency | null
   granularity: Granularity
 }
 
