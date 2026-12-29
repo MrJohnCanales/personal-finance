@@ -99,6 +99,7 @@ A database administrator can separately run the read-only catalog audit and tran
 type scripts\test-database-security.sql | docker exec -i supabase_db_personal-finance psql -U postgres -d postgres -v ON_ERROR_STOP=1
 type scripts\test-currency-conversion.sql | docker exec -i supabase_db_personal-finance psql -U postgres -d postgres -v ON_ERROR_STOP=1
 type scripts\test-savings-migration.sql | docker exec -i supabase_db_personal-finance psql -U postgres -d postgres -v ON_ERROR_STOP=1
+type scripts\test-auth-deletion.sql | docker exec -i supabase_db_personal-finance psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1
 npx supabase db lint --schema public --fail-on warning
 ```
 
