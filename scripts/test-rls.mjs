@@ -82,6 +82,8 @@ assert.notEqual(userA, userB, 'Use distinct accounts.')
 
 const categoryA = randomUUID()
 const categoryB = randomUUID()
+const accountA = randomUUID()
+const accountB = randomUUID()
 const transactionA = randomUUID()
 const transactionB = randomUUID()
 const forged = randomUUID()
@@ -91,7 +93,8 @@ const category = (id) => ({
   name: name + ' ' + id.slice(0, 8),
   kind: 'expense',
 })
-const transaction = (id, category_id) => ({
+const transaction = (id, category_id, account_id = accountA) => ({
+  account_id,
   id,
   category_id,
   kind: 'expense',
@@ -134,12 +137,25 @@ try {
     await b.from('categories').insert(category(categoryB)),
     'Own category B',
   )
+  for (const [client, id] of [
+    [a, accountA],
+    [b, accountB],
+  ]) {
+    valid(
+      await client
+        .from('accounts')
+        .insert({ id, name: name + ' account', kind: 'cash', currency: 'NIO' }),
+      'Own financial account',
+    )
+  }
   valid(
     await a.from('transactions').insert(transaction(transactionA, categoryA)),
     'Own transaction A',
   )
   valid(
-    await b.from('transactions').insert(transaction(transactionB, categoryB)),
+    await b
+      .from('transactions')
+      .insert(transaction(transactionB, categoryB, accountB)),
     'Own transaction B',
   )
 
@@ -315,6 +331,7 @@ try {
       .from('categories')
       .delete()
       .in('id', [categoryA, categoryB, forged])
+    await account.from('accounts').delete().in('id', [accountA, accountB])
     await account.auth.signOut({ scope: 'local' })
   }
 }

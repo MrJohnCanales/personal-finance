@@ -1,3 +1,5 @@
+import { savingsPeriodFixture } from './savings-period-fixture'
+import type { SavingsPeriodSelection } from '@/features/finances/savings-period-domain'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -5,6 +7,11 @@ import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import App from '@/App'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/features/auth/auth-provider'
+
+const finance = vi.hoisted(() => ({
+  listAccounts: vi.fn(),
+  saveAccount: vi.fn(),
+}))
 
 const auth = vi.hoisted(() => ({
   listener: undefined as
@@ -56,7 +63,7 @@ vi.mock('@/features/finances/finance-data', () => ({
     'finance',
     table,
   ],
-  listAccounts: async () => [],
+  ...finance,
 }))
 
 vi.mock('@/features/dashboard/dashboard-data', () => ({
@@ -99,6 +106,19 @@ vi.mock('@/features/reports/report-data', () => ({
   }),
 }))
 
+vi.mock('@/features/finances/savings-period-data', () => ({
+  savingsPeriodKey: (owner: string, selection: unknown) => [
+    'transactions',
+    owner,
+    'savings-period',
+    selection,
+  ],
+  loadSavingsPeriod: async (
+    _owner: string,
+    selection: SavingsPeriodSelection,
+  ) => savingsPeriodFixture(selection),
+}))
+
 const session = {
   access_token: 'test-token',
   refresh_token: 'test-refresh',
@@ -119,8 +139,19 @@ function emit(event: AuthChangeEvent, next: Session | null) {
   auth.listener?.(event, next)
 }
 
+const firstAccount = {
+  id: '52e2aa3a-9927-46ff-9601-123f96b5c79c',
+  user_id: session.user.id,
+  currency: 'NIO',
+  name: 'Cash',
+  kind: 'cash',
+  opening_balance_minor: 0,
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
+  finance.listAccounts.mockResolvedValue([firstAccount])
+  finance.saveAccount.mockResolvedValue(firstAccount.id)
   auth.session = null
   window.history.replaceState(null, '', '/')
   auth.signInWithPassword.mockImplementation(async () => {
@@ -140,6 +171,38 @@ beforeEach(() => {
 })
 
 describe('Application and authentication', () => {
+  it('requires first-account setup before opening a protected page', async () => {
+    auth.session = session
+    window.history.replaceState(null, '', '/transactions?new=1')
+    finance.listAccounts
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([firstAccount])
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByRole('heading', {
+      name: 'Set up your first financial account',
+    })
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Cancel' }),
+    ).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Language'), 'es')
+    expect(
+      screen.getByRole('heading', {
+        name: 'Configura tu primera cuenta financiera',
+      }),
+    ).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Idioma'), 'en')
+    await user.type(screen.getByLabelText('Account name'), 'Cash')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(
+      await screen.findByRole('heading', { name: 'New transaction' }),
+    ).toBeInTheDocument()
+    expect(finance.saveAccount).toHaveBeenCalledWith(
+      session.user.id,
+      expect.objectContaining({ name: 'Cash', opening: '0.00' }),
+    )
+  })
   it('switches language before sign-in and retains Spanish across routes, refresh and sign-out', async () => {
     const user = userEvent.setup()
     const view = render(<App />)

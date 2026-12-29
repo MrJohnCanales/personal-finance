@@ -209,6 +209,24 @@ async function seed(email, password, accountIndex) {
       'Test account authentication failed.',
     )
     const owner = signedIn.data.user.id
+    const accountRows = ['NIO', 'USD'].map((currency) => ({
+      id: stableId('demo-account-v1:' + owner + ':' + currency),
+      user_id: owner,
+      name: 'Demo - ' + currency + ' cash',
+      kind: 'cash',
+      currency,
+      opening_balance_minor: 0,
+    }))
+    const createdAccounts = await client
+      .from('accounts')
+      .upsert(accountRows, { onConflict: 'id', ignoreDuplicates: true })
+    assert.ok(
+      !createdAccounts.error,
+      'Could not create demo financial accounts.',
+    )
+    const accountIds = Object.fromEntries(
+      accountRows.map((row) => [row.currency, row.id]),
+    )
     const categoryRows = [
       ...new Map(
         templates.map((template) => {
@@ -275,6 +293,7 @@ async function seed(email, password, accountIndex) {
           id: stableId(`demo-transaction-v1:${owner}:${monthKey}:${index}`),
           user_id: owner,
           category_id: categoryMap.get('Demo - ' + template.category),
+          account_id: accountIds[template.currency],
           kind: template.kind,
           currency: template.currency,
           amount_minor: template.amount + variation,

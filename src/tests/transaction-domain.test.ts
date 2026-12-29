@@ -48,12 +48,19 @@ describe('Financial input', () => {
     const values = {
       kind: 'expense',
       category_id: 'b2d7c6c8-b5bd-4c18-ac5b-3d696ad411ab',
+      account_id: '52e2aa3a-9927-46ff-9601-123f96b5c79c',
       amount: '1.23',
       currency: 'NIO',
       description: '',
       transaction_date: '2028-02-29',
     }
     expect(transactionSchema.safeParse(values).success).toBe(true)
+    expect(
+      transactionSchema.safeParse({ ...values, account_id: '' }).success,
+    ).toBe(false)
+    expect(
+      transactionSchema.safeParse({ ...values, account_id: undefined }).success,
+    ).toBe(false)
     expect(
       transactionSchema.safeParse({ ...values, transaction_date: '2027-02-29' })
         .success,

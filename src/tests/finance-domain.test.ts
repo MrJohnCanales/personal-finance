@@ -7,6 +7,8 @@ import {
   progressWidth,
   transferSchema,
   recurringSchema,
+  savingsMovementSchema,
+  savingsExpenseSchema,
 } from '@/features/finances/finance-domain'
 
 const category = 'b2d7c6c8-b5bd-4c18-ac5b-3d696ad411ab'
@@ -66,8 +68,7 @@ describe('Finance domain validation', () => {
       goalSchema('en').safeParse({
         name: 'Goal',
         currency: 'USD',
-        target: '100',
-        saved: '-1',
+        target: '-1',
         target_date: '',
       }).success,
     ).toBe(false)
@@ -76,7 +77,6 @@ describe('Finance domain validation', () => {
         name: 'Goal',
         currency: 'USD',
         target: '100',
-        saved: '0',
         target_date: '',
       }).success,
     ).toBe(true)
@@ -84,7 +84,7 @@ describe('Finance domain validation', () => {
       recurringSchema('en').safeParse({
         kind: 'income',
         category_id: category,
-        account_id: '',
+        account_id: account,
         amount: '10',
         currency: 'USD',
         description: '',
@@ -93,6 +93,47 @@ describe('Finance domain validation', () => {
         active: true,
       }).success,
     ).toBe(true)
+  })
+  it('accepts same-account savings and normalizes localized exact amounts', () => {
+    const values = {
+      kind: 'contribution',
+      from_account_id: account,
+      to_account_id: account,
+      goal_id: '',
+      currency: 'USD',
+      amount: '300,25',
+      movement_date: '2026-12-28',
+      description: 'Savings',
+    }
+    expect(savingsMovementSchema('es').parse(values).amount).toBe('300.25')
+    expect(
+      savingsMovementSchema('es').safeParse({
+        ...values,
+        kind: 'withdrawal',
+        to_account_id: destination,
+        goal_id: category,
+      }).success,
+    ).toBe(true)
+    for (const amount of ['0', '-1', '1,001', '90071992547409,92']) {
+      expect(
+        savingsMovementSchema('es').safeParse({ ...values, amount }).success,
+      ).toBe(false)
+    }
+    const payment = {
+      kind: 'expense',
+      category_id: category,
+      account_id: account,
+      goal_id: '',
+      currency: 'USD',
+      amount: '100.25',
+      description: '',
+      transaction_date: '2026-12-28',
+    }
+    expect(savingsExpenseSchema('en').safeParse(payment).success).toBe(true)
+    expect(
+      savingsExpenseSchema('en').safeParse({ ...payment, kind: 'income' })
+        .success,
+    ).toBe(false)
   })
   it('caps progress visuals at the target with exact basis points', () => {
     expect(progressWidth(1n, 3n)).toBe('33.33%')

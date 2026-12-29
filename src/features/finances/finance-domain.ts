@@ -1,10 +1,36 @@
 import { z } from 'zod'
 import { normalizeDecimalInput, parseMinorUnits } from '@/lib/money'
-import type { Language } from '@/lib/i18n'
+import type { Message, Language } from '@/lib/i18n'
 import { createTransactionSchema } from '@/features/transactions/transaction-domain'
+import type { SavingsAllocation } from '@/lib/database.types'
 
 export const accountKinds = ['cash', 'bank', 'credit', 'other'] as const
+export const accountLabels: Record<(typeof accountKinds)[number], Message> = {
+  cash: 'Cash',
+  bank: 'Bank account',
+  credit: 'Credit card',
+  other: 'Other',
+}
 export const frequencies = ['weekly', 'monthly'] as const
+export function checkSavingsError(error: { code?: string; message?: string }) {
+  if (
+    error.code === 'P0001' &&
+    (error.message === 'Insufficient reserved savings.' ||
+      error.message === 'Insufficient available balance for savings.')
+  )
+    throw new Error(error.message)
+  if (
+    error.code === '23514' &&
+    error.message?.includes('transactions_savings_funding_check')
+  )
+    throw new Error('Savings-funded transactions must be expenses.')
+  if (
+    error.code === '23514' &&
+    error.message ===
+      'The currency of previously recorded savings cannot be changed.'
+  )
+    throw new Error(error.message)
+}
 const currency = z.enum(['NIO', 'USD'])
 const name = z
   .string()
@@ -73,6 +99,34 @@ export function transferSchema(language: Language) {
 }
 export type TransferValues = z.infer<ReturnType<typeof transferSchema>>
 
+const optionalGoal = z.union([z.literal(''), z.uuid('Select a savings goal.')])
+
+export function savingsMovementSchema(language: Language) {
+  return z.object({
+    kind: z.enum(['contribution', 'withdrawal']),
+    from_account_id: z.uuid('Select an account.'),
+    to_account_id: z.uuid('Select an account.'),
+    goal_id: optionalGoal,
+    currency,
+    amount: positive(language),
+    movement_date: z.iso.date('Enter a valid date.'),
+    description,
+  })
+}
+export type SavingsMovementValues = z.infer<
+  ReturnType<typeof savingsMovementSchema>
+>
+
+export function savingsExpenseSchema(language: Language) {
+  return createTransactionSchema(language).extend({
+    kind: z.literal('expense'),
+    goal_id: optionalGoal,
+  })
+}
+export type SavingsExpenseValues = z.infer<
+  ReturnType<typeof savingsExpenseSchema>
+>
+
 export function budgetSchema(language: Language) {
   return z.object({
     category_id: z.uuid('Select a category.'),
@@ -100,11 +154,25 @@ export function goalSchema(language: Language) {
     name,
     currency,
     target: positive(language),
-    saved: balance(language, false),
     target_date: z.union([z.literal(''), z.iso.date('Enter a valid date.')]),
   })
 }
 export type GoalValues = z.infer<ReturnType<typeof goalSchema>>
+
+export function reservedAmount(
+  allocations: SavingsAllocation[],
+  goalId: string | null,
+  accountId?: string,
+) {
+  return allocations.reduce(
+    (total, allocation) =>
+      allocation.goal_id === goalId &&
+      (!accountId || allocation.account_id === accountId)
+        ? total + BigInt(allocation.reserved)
+        : total,
+    0n,
+  )
+}
 
 export function exactAmount(value: string): number {
   const amount = parseMinorUnits(value)

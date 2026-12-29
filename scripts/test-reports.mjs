@@ -21,6 +21,7 @@ const server = await createServer({
 })
 const categoryIds = []
 const signal = new AbortController().signal
+let accountIds = {}
 let client
 let owner
 
@@ -61,6 +62,24 @@ try {
   const usdSelection = { ...selection, currency: 'USD' }
   const usdBefore = await reportModule.loadReport(owner, usdSelection, signal)
   const marker = 'M5 test ' + randomUUID()
+  const accountResult = await client
+    .from('accounts')
+    .insert(
+      ['NIO', 'USD'].map((currency) => ({
+        name: marker + ' ' + currency,
+        kind: 'cash',
+        currency,
+        opening_balance_minor: 0,
+      })),
+    )
+    .select('id,currency')
+  assert.ok(
+    !accountResult.error && accountResult.data.length === 2,
+    'Create test accounts',
+  )
+  accountIds = Object.fromEntries(
+    accountResult.data.map((row) => [row.currency, row.id]),
+  )
   const income = await transactionModule.saveCategory(owner, {
     name: marker + ' income',
     kind: 'income',
@@ -84,6 +103,7 @@ try {
     await transactionModule.saveTransaction(owner, {
       kind,
       currency,
+      account_id: accountIds[currency],
       amount,
       exchange_rate: '40.0000',
       transaction_date: date,
@@ -246,26 +266,40 @@ try {
   )
 } finally {
   try {
-    if (client && owner && categoryIds.length) {
+    if (
+      client &&
+      owner &&
+      (Object.keys(accountIds).length || categoryIds.length)
+    ) {
       await client.auth.signOut({ scope: 'local' })
       await signIn(env.TEST_USER_A_EMAIL, env.TEST_USER_A_PASSWORD)
-      const transactions = await client
-        .from('transactions')
-        .delete()
-        .eq('user_id', owner)
-        .in('category_id', categoryIds)
-      const categories = await client
-        .from('categories')
-        .delete()
-        .eq('user_id', owner)
-        .in('id', categoryIds)
-      assert.ok(
-        !transactions.error && !categories.error,
-        'Report test cleanup failed.',
-      )
-      console.log(
-        'Synthetic report verification records removed; demo data preserved.',
-      )
+      if (categoryIds.length) {
+        const transactions = await client
+          .from('transactions')
+          .delete()
+          .eq('user_id', owner)
+          .in('category_id', categoryIds)
+        const categories = await client
+          .from('categories')
+          .delete()
+          .eq('user_id', owner)
+          .in('id', categoryIds)
+        assert.ok(
+          !transactions.error && !categories.error,
+          'Report test cleanup failed.',
+        )
+        console.log(
+          'Synthetic report verification records removed; demo data preserved.',
+        )
+      }
+      if (Object.keys(accountIds).length) {
+        const deleted = await client
+          .from('accounts')
+          .delete()
+          .eq('user_id', owner)
+          .in('id', Object.values(accountIds))
+        assert.ok(!deleted.error, 'Test account cleanup failed.')
+      }
     }
   } finally {
     await client?.auth.signOut({ scope: 'local' })

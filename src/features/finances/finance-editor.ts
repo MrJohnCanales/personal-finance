@@ -9,14 +9,16 @@ type FinanceTable =
   | 'budgets'
   | 'recurring_transactions'
   | 'savings_goals'
+  | 'savings_movements'
 
 export function useFinanceEditor<Row extends { id: string }, Values>(
   owner: string,
   table: FinanceTable,
   save: (values: Values, record?: Row) => Promise<unknown>,
+  initialEditing: Row | 'new' | null = null,
 ) {
   const queryClient = useQueryClient()
-  const [editing, setEditing] = useState<Row | 'new' | null>(null)
+  const [editing, setEditing] = useState<Row | 'new' | null>(initialEditing)
   const [deleting, setDeleting] = useState<Row | null>(null)
   const [feedback, setFeedback] = useState<
     'Changes saved.' | 'Record deleted.' | null

@@ -1,7 +1,18 @@
 import { formatExchangeRate } from '@/lib/exchange-rate'
 import { useLocale } from '@/app/locale-context'
-import type { Account } from '@/lib/database.types'
-import { AccountOptions } from '@/features/finances/finance-ui'
+import type {
+  Account,
+  SavingsAllocation,
+  SavingsGoal,
+} from '@/lib/database.types'
+import {
+  AccountOptions,
+  SavingsGoalOptions,
+} from '@/features/finances/finance-ui'
+import { reservedAmount } from '@/features/finances/finance-domain'
+import { saveSavingsExpense } from '@/features/finances/finance-data'
+import { z } from 'zod'
+import { Link } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -35,6 +46,7 @@ export function TransactionForm({
   transaction,
   initialKind = 'expense',
   initialAccount,
+  savingsMode,
   onClose,
   onSaved,
 }: {
@@ -44,14 +56,28 @@ export function TransactionForm({
   transaction?: Transaction
   initialKind?: TransactionValues['kind']
   initialAccount?: Account
+  savingsMode?: {
+    goals: SavingsGoal[]
+    allocations: SavingsAllocation[]
+  }
   onClose: () => void
   onSaved: () => void
 }) {
-  const { t, language } = useLocale()
+  const { t, language, money } = useLocale()
   const queryClient = useQueryClient()
   const [addingCategory, setAddingCategory] = useState(false)
   const [categoryCreated, setCategoryCreated] = useState(false)
   const returnCategoryFocus = useRef(false)
+  const defaultCurrency =
+    transaction?.currency ??
+    initialAccount?.currency ??
+    (accounts.some((account) => account.currency === 'NIO') ? 'NIO' : 'USD')
+  const matchingAccounts = (currency: Account['currency']) =>
+    accounts.filter((account) => account.currency === currency)
+  const defaultAccount = (currency: Account['currency']) => {
+    const matches = matchingAccounts(currency)
+    return matches.length === 1 ? matches[0].id : ''
+  }
   const {
     register,
     control,
@@ -60,25 +86,34 @@ export function TransactionForm({
     setError,
     setFocus,
     formState: { errors },
-  } = useForm<TransactionValues>({
-    resolver: zodResolver(createTransactionSchema(language)),
+  } = useForm<TransactionValues & { goal_id?: string }>({
+    resolver: zodResolver(
+      createTransactionSchema(language).extend({
+        goal_id: z
+          .union([z.literal(''), z.uuid('Select a savings goal.')])
+          .optional(),
+      }),
+    ),
     defaultValues: {
-      kind: transaction?.kind ?? initialKind,
+      kind: savingsMode ? 'expense' : (transaction?.kind ?? initialKind),
       category_id: transaction?.category_id ?? '',
       account_id: transaction
         ? (transaction.account_id ?? '')
-        : (initialAccount?.id ?? ''),
+        : (initialAccount?.id ?? defaultAccount(defaultCurrency)),
       amount: transaction ? decimalAmount(transaction.amount_minor) : '',
-      currency: transaction?.currency ?? initialAccount?.currency ?? 'NIO',
+      currency: defaultCurrency,
       exchange_rate: transaction?.exchange_rate
         ? formatExchangeRate(transaction.exchange_rate)
         : '',
       description: transaction?.description ?? '',
       transaction_date: transaction?.transaction_date ?? localToday(),
+      goal_id: transaction?.savings_goal_id ?? '',
     },
   })
   const kind = useWatch({ control, name: 'kind' })
   const currency = useWatch({ control, name: 'currency' })
+  const selectedAccount = useWatch({ control, name: 'account_id' })
+  const selectedGoal = useWatch({ control, name: 'goal_id' })
   const matching = categories.filter((category) => category.kind === kind)
   useEffect(() => {
     if (!addingCategory && returnCategoryFocus.current) {
@@ -87,8 +122,17 @@ export function TransactionForm({
     }
   }, [addingCategory, setFocus])
   const save = useMutation({
-    mutationFn: (values: TransactionValues) =>
-      saveTransaction(owner, values, transaction?.id),
+    mutationFn: ({
+      goal_id,
+      ...values
+    }: TransactionValues & { goal_id?: string }) =>
+      savingsMode
+        ? saveSavingsExpense(
+            owner,
+            { ...values, kind: 'expense', goal_id: goal_id ?? '' },
+            transaction?.id,
+          )
+        : saveTransaction(owner, values, transaction?.id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: transactionKey(owner) })
       onSaved()
@@ -107,7 +151,6 @@ export function TransactionForm({
       return
     }
     if (
-      values.account_id &&
       !accounts.some(
         (account) =>
           account.id === values.account_id &&
@@ -119,13 +162,35 @@ export function TransactionForm({
       })
       return
     }
+    if (
+      savingsMode &&
+      values.goal_id &&
+      !savingsMode.goals.some(
+        (goal) =>
+          goal.id === values.goal_id && goal.currency === values.currency,
+      )
+    ) {
+      setError('goal_id', {
+        message: 'Select a savings goal in the transaction currency.',
+      })
+      return
+    }
     save.mutate(values)
   })
   return (
     <Card className="space-y-4 border-primary/35 shadow-md">
       <h2 className="text-lg font-semibold">
-        {transaction ? t('Edit transaction') : t('New transaction')}
+        {savingsMode
+          ? t(transaction ? 'Edit savings expense' : 'Pay from savings')
+          : transaction
+            ? t('Edit transaction')
+            : t('New transaction')}
       </h2>
+      {(transaction?.from_savings || savingsMode) && (
+        <p className="text-sm text-muted-foreground">
+          {t('Paid from savings')}
+        </p>
+      )}
       {addingCategory && (
         <CategoryForm
           owner={owner}
@@ -148,42 +213,48 @@ export function TransactionForm({
           disabled={save.isPending || addingCategory}
           className="grid gap-4 sm:grid-cols-2"
         >
-          <fieldset className="space-y-2 sm:col-span-2">
-            <legend className="text-sm font-medium">
-              {t('Income or expense')}
-            </legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(['expense', 'income'] as const).map((value) => {
-                const Icon = value === 'expense' ? ArrowUpRight : ArrowDownLeft
-                return (
-                  <label
-                    key={value}
-                    className={cn(
-                      'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary',
-                      kind === value &&
-                        (value === 'expense'
-                          ? 'border-destructive/50 bg-destructive/10 text-destructive'
-                          : 'border-primary/50 bg-primary/10 text-primary'),
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      value={value}
-                      {...register('kind', {
-                        onChange: () =>
-                          setValue('category_id', '', {
-                            shouldValidate: false,
-                          }),
-                      })}
-                      className="sr-only"
-                    />
-                    <Icon size={19} aria-hidden="true" />
-                    {t(value === 'expense' ? 'Expense' : 'Income')}
-                  </label>
-                )
-              })}
-            </div>
-          </fieldset>
+          {!savingsMode && (
+            <fieldset className="space-y-2 sm:col-span-2">
+              <legend className="text-sm font-medium">
+                {t('Income or expense')}
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {(['expense', 'income'] as const).map((value) => {
+                  const Icon =
+                    value === 'expense' ? ArrowUpRight : ArrowDownLeft
+                  return (
+                    <label
+                      key={value}
+                      className={cn(
+                        'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary',
+                        kind === value &&
+                          (value === 'expense'
+                            ? 'border-destructive/50 bg-destructive/10 text-destructive'
+                            : 'border-primary/50 bg-primary/10 text-primary'),
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        disabled={
+                          transaction?.from_savings && value === 'income'
+                        }
+                        value={value}
+                        {...register('kind', {
+                          onChange: () =>
+                            setValue('category_id', '', {
+                              shouldValidate: false,
+                            }),
+                        })}
+                        className="sr-only"
+                      />
+                      <Icon size={19} aria-hidden="true" />
+                      {t(value === 'expense' ? 'Expense' : 'Income')}
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
+          )}
           <div className="space-y-2 rounded-xl bg-muted/60 p-3 sm:col-span-2">
             <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
               <Field label={t('Amount')} error={errors.amount?.message}>
@@ -201,7 +272,14 @@ export function TransactionForm({
               <Field label={t('Currency')} error={errors.currency?.message}>
                 <select
                   {...register('currency', {
-                    onChange: () => setValue('account_id', ''),
+                    onChange: (event) => {
+                      setValue(
+                        'account_id',
+                        defaultAccount(event.target.value),
+                        { shouldValidate: true },
+                      )
+                      if (savingsMode) setValue('goal_id', '')
+                    },
                   })}
                   className={cn(inputClass, 'min-h-14 font-semibold')}
                 >
@@ -215,6 +293,34 @@ export function TransactionForm({
               {t('Enter decimals without thousands separators.')}
             </p>
           </div>
+          {savingsMode && (
+            <div className="space-y-1.5">
+              <Field
+                label={t('Savings allocation')}
+                error={errors.goal_id?.message}
+              >
+                <select {...register('goal_id')} className={inputClass}>
+                  <SavingsGoalOptions
+                    goals={savingsMode.goals}
+                    currency={currency}
+                  />
+                </select>
+              </Field>
+              {selectedAccount && (
+                <p className="text-xs text-muted-foreground">
+                  {t('Current reserved savings')}{' '}
+                  {money(
+                    reservedAmount(
+                      savingsMode.allocations,
+                      selectedGoal || null,
+                      selectedAccount,
+                    ),
+                    currency,
+                  )}
+                </p>
+              )}
+            </div>
+          )}
           <div className="sm:col-span-2 space-y-1.5">
             <Field
               label={t('Exchange rate (NIO per USD)')}
@@ -280,16 +386,20 @@ export function TransactionForm({
               error={errors.account_id?.message}
             >
               <select {...register('account_id')} className={inputClass}>
-                <AccountOptions
-                  accounts={accounts}
-                  currency={currency}
-                  optional
-                />
+                <AccountOptions accounts={accounts} currency={currency} />
               </select>
             </Field>
             <p className="text-xs text-muted-foreground">
-              {t('Account assignment is optional.')}
+              {t('An account is required for every transaction.')}
             </p>
+            {matchingAccounts(currency).length === 0 && (
+              <Link
+                to="/finances/accounts"
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+              >
+                {t('Create an account in this currency')}
+              </Link>
+            )}
           </div>
           <Field label={t('Date')} error={errors.transaction_date?.message}>
             <input

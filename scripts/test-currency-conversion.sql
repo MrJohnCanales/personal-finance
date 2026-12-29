@@ -13,13 +13,19 @@ declare
   report jsonb;
   dashboard jsonb;
   generated_id uuid;
+  usd_account uuid;
+  nio_account uuid;
 begin
   insert into public.categories (name, kind) values ('Salary', 'income') returning id into income_category;
   insert into public.categories (name, kind) values ('Groceries', 'expense') returning id into expense_category;
-  insert into public.transactions (category_id, kind, currency, amount_minor, transaction_date)
-    values (income_category, 'income', 'USD', 200000, '1900-01-01');
-  insert into public.transactions (category_id, kind, currency, amount_minor, transaction_date)
-    values (expense_category, 'expense', 'NIO', 1095000, '1900-01-02') returning id into expense_id;
+  insert into public.accounts (name, kind, currency) values ('USD account', 'bank', 'USD') returning id into usd_account;
+  insert into public.accounts (name, kind, currency) values ('NIO account', 'bank', 'NIO') returning id into nio_account;
+  insert into public.transactions (category_id, account_id, kind, currency, amount_minor, transaction_date)
+    values (income_category, usd_account, 'income', 'USD', 200000, '1900-01-01');
+  insert into public.transactions (category_id, account_id, kind, currency, amount_minor, transaction_date)
+    values (expense_category, nio_account, 'expense', 'NIO', 1095000, '1900-01-02') returning id into expense_id;
+  insert into public.savings_movements (kind, from_account_id, to_account_id, currency, amount_minor, movement_date)
+    values ('contribution', usd_account, usd_account, 'USD', 50000, '1900-01-01');
 
   begin
     perform public.consolidated_report_snapshot(owner, null, '1900-01-01', '1900-01-31', null, null, 'month');
@@ -32,10 +38,10 @@ begin
   if (select exchange_rate from public.transactions where id = expense_id) <> 365000 then
     raise exception 'Existing transaction rate was not assigned';
   end if;
-  insert into public.transactions (category_id, kind, currency, amount_minor, transaction_date)
-    values (expense_category, 'expense', 'NIO', 365000, '1900-01-03');
-  insert into public.transactions (category_id, kind, currency, amount_minor, transaction_date, exchange_rate)
-    values (expense_category, 'expense', 'NIO', 200000, '1900-01-04', 400000);
+  insert into public.transactions (category_id, account_id, kind, currency, amount_minor, transaction_date)
+    values (expense_category, nio_account, 'expense', 'NIO', 365000, '1900-01-03');
+  insert into public.transactions (category_id, account_id, kind, currency, amount_minor, transaction_date, exchange_rate)
+    values (expense_category, nio_account, 'expense', 'NIO', 200000, '1900-01-04', 400000);
   report := public.consolidated_report_snapshot(owner, null, '1900-01-01', '1900-01-31', null, null, 'month');
   if report->>'currency' <> 'USD' or report->'current'->>'income' <> '200000'
     or report->'current'->>'expenses' <> '45000' or report->'current'->>'net' <> '155000' then
@@ -45,8 +51,8 @@ begin
   if report is distinct from public.consolidated_report_snapshot(owner, null, '1900-01-01', '1900-01-31', null, null, 'month') then
     raise exception 'Default rate change modified historical totals';
   end if;
-  insert into public.recurring_transactions (category_id, kind, currency, amount_minor, description, frequency, next_due_date, anchor_day, active)
-    values (expense_category, 'expense', 'NIO', 400000, 'Recurring test', 'monthly', '1900-02-01', 1, true) returning id into generated_id;
+  insert into public.recurring_transactions (category_id, account_id, kind, currency, amount_minor, description, frequency, next_due_date, anchor_day, active)
+    values (expense_category, nio_account, 'expense', 'NIO', 400000, 'Recurring test', 'monthly', '1900-02-01', 1, true) returning id into generated_id;
   perform public.generate_due_transactions(owner, '1900-02-01', generated_id);
   if not exists (select 1 from public.transactions where recurring_id = generated_id and exchange_rate = 400000) then
     raise exception 'Generated transaction did not capture the saved exchange rate';

@@ -1,5 +1,6 @@
 import { parseExchangeRate } from '@/lib/exchange-rate'
 import { supabase } from '@/lib/supabase'
+import { checkSavingsError } from '@/features/finances/finance-domain'
 import {
   pageSize,
   parseMinorUnits,
@@ -14,8 +15,12 @@ function database() {
   return supabase
 }
 
-function checkError(error: { code?: string } | null, fallback: string) {
+function checkError(
+  error: { code?: string; message?: string } | null,
+  fallback: string,
+) {
   if (!error) return
+  checkSavingsError(error)
   if (error.code === '23505')
     throw new Error('A category with this name and type already exists.')
   if (error.code === '23503')
@@ -114,8 +119,12 @@ export async function saveTransaction(
   owner: string,
   values: TransactionValues,
   id?: string,
+  funding?:
+    | { from_savings: true; savings_goal_id: string | null }
+    | { from_savings: false; savings_goal_id: null },
 ) {
   const { amount, account_id, exchange_rate, ...fields } = values
+  if (!account_id) throw new Error('Select an account.')
   const amount_minor = parseMinorUnits(amount)
   if (amount_minor === null) throw new Error('Enter a valid amount.')
   const rate = exchange_rate?.trim()
@@ -129,7 +138,8 @@ export async function saveTransaction(
     ...fields,
     amount_minor,
     ...(rate !== null ? { exchange_rate: rate } : {}),
-    ...(account_id === undefined ? {} : { account_id: account_id || null }),
+    account_id,
+    ...funding,
   }
   const table = database().from('transactions')
   const query = id

@@ -61,6 +61,7 @@ describe('Localization', () => {
     const base = {
       kind: 'expense',
       category_id: 'b2d7c6c8-b5bd-4c18-ac5b-3d696ad411ab',
+      account_id: '52e2aa3a-9927-46ff-9601-123f96b5c79c',
       amount: '2,50',
       currency: 'NIO',
       description: 'Mercado',

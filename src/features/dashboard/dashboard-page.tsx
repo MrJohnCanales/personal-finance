@@ -9,6 +9,7 @@ import {
   Plus,
   ArrowLeftRight,
   ArrowRight,
+  PiggyBank,
 } from 'lucide-react'
 import { Link } from 'react-router'
 import { Card } from '@/components/ui/card'
@@ -23,6 +24,7 @@ import {
   type DateRange,
 } from './dashboard-domain'
 import { FinancialPeriod } from '@/components/layout/financial-period'
+import { SavingsPeriodPanel } from '@/features/finances/savings-period-panel'
 const DashboardCharts = lazy(() =>
   import('./dashboard-charts').then((module) => ({
     default: module.DashboardCharts,
@@ -127,12 +129,18 @@ function QuickActions() {
       icon: ArrowLeftRight,
       color: 'bg-muted text-foreground',
     },
+    {
+      to: '/finances/savings?operation=contribution',
+      label: 'Save money',
+      icon: PiggyBank,
+      color: 'bg-primary/10 text-primary',
+    },
   ] as const
   return (
     <div
       role="group"
       aria-label={t('Quick actions')}
-      className="grid grid-cols-3 gap-2 sm:gap-3"
+      className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4"
     >
       {actions.map(({ to, label, icon: Icon, color }) => (
         <Link
@@ -294,53 +302,54 @@ function Dashboard({ owner }: { owner: string }) {
               {t('Currency preferences')}
             </Link>
           </p>
-          <Link
-            to="/finances/accounts"
-            className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/50 hover:bg-muted/40 sm:p-4"
-          >
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-              <Wallet size={21} aria-hidden="true" />
-            </span>
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-sm font-semibold">{t('Account balances')}</p>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'Current account balances include opening balances, assigned transactions and transfers.',
-                )}
-              </p>
-            </div>
-            <ArrowRight
-              size={19}
-              className="shrink-0 text-primary"
-              aria-hidden="true"
-            />
-          </Link>
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <div className="min-w-0 xl:order-2">
-              <RecentTransactions rows={query.data.recent} />
-            </div>
-            <div className="min-w-0 space-y-4 xl:order-1">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold">
-                  {t('Financial activity')}
-                </h2>
-              </div>
-              <Suspense
-                fallback={
-                  <Card role="status" className="text-sm text-muted-foreground">
-                    {t('Loading charts...')}
-                  </Card>
-                }
-              >
-                <DashboardCharts
-                  snapshot={query.data}
-                  currency={query.data.summaries[0].currency}
-                  range={range}
-                />
-              </Suspense>
-            </div>
-          </div>
         </>
+      )}
+      <SavingsPeriodPanel owner={owner} range={range} />
+      <Link
+        to="/finances/accounts"
+        className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/50 hover:bg-muted/40 sm:p-4"
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <Wallet size={21} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-sm font-semibold">{t('Account balances')}</p>
+          <p className="text-xs text-muted-foreground">
+            {t('Total balances include available funds and reserved savings.')}
+          </p>
+        </div>
+        <ArrowRight
+          size={19}
+          className="shrink-0 text-primary"
+          aria-hidden="true"
+        />
+      </Link>
+      {query.isSuccess && (
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="min-w-0 xl:order-2">
+            <RecentTransactions rows={query.data.recent} />
+          </div>
+          <div className="min-w-0 space-y-4 xl:order-1">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold">
+                {t('Financial activity')}
+              </h2>
+            </div>
+            <Suspense
+              fallback={
+                <Card role="status" className="text-sm text-muted-foreground">
+                  {t('Loading charts...')}
+                </Card>
+              }
+            >
+              <DashboardCharts
+                snapshot={query.data}
+                currency={query.data.summaries[0].currency}
+                range={range}
+              />
+            </Suspense>
+          </div>
+        </div>
       )}
     </div>
   )

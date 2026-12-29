@@ -57,6 +57,13 @@ function RecurringForm({
   error?: string
 }) {
   const { t, language } = useLocale()
+  const defaultCurrency =
+    record?.currency ??
+    (accounts.some((account) => account.currency === 'NIO') ? 'NIO' : 'USD')
+  const defaultAccount = (currency: Account['currency']) => {
+    const matches = accounts.filter((account) => account.currency === currency)
+    return matches.length === 1 ? matches[0].id : ''
+  }
   const {
     register,
     control,
@@ -69,8 +76,10 @@ function RecurringForm({
     defaultValues: {
       kind: record?.kind ?? 'expense',
       category_id: record?.category_id ?? '',
-      account_id: record?.account_id ?? '',
-      currency: record?.currency ?? 'NIO',
+      account_id: record
+        ? (record.account_id ?? '')
+        : defaultAccount(defaultCurrency),
+      currency: defaultCurrency,
       amount: record ? decimalAmount(record.amount_minor) : '',
       description: record?.description ?? '',
       frequency: record?.frequency ?? 'monthly',
@@ -93,7 +102,6 @@ function RecurringForm({
       return
     }
     if (
-      values.account_id &&
       !accounts.some(
         (account) =>
           account.id === values.account_id &&
@@ -134,7 +142,10 @@ function RecurringForm({
       <CurrencyField>
         <select
           {...register('currency', {
-            onChange: () => setValue('account_id', ''),
+            onChange: (event) =>
+              setValue('account_id', defaultAccount(event.target.value), {
+                shouldValidate: true,
+              }),
           })}
           className={inputClass}
         >
@@ -143,9 +154,17 @@ function RecurringForm({
       </CurrencyField>
       <Field label={t('Financial account')} error={errors.account_id?.message}>
         <select {...register('account_id')} className={inputClass}>
-          <AccountOptions accounts={accounts} currency={currency} optional />
+          <AccountOptions accounts={accounts} currency={currency} />
         </select>
       </Field>
+      {!accounts.some((account) => account.currency === currency) && (
+        <Link
+          to="/finances/accounts"
+          className="text-sm font-semibold text-primary hover:underline"
+        >
+          {t('Create an account in this currency')}
+        </Link>
+      )}
       <Field label={t('Amount')} error={errors.amount?.message}>
         <input
           {...register('amount')}
@@ -219,8 +238,12 @@ export function RecurringPage() {
   })
   const dueCount =
     recurring.data?.filter(
-      (row) => row.active && row.next_due_date <= localToday(),
+      (row) =>
+        row.active && row.account_id && row.next_due_date <= localToday(),
     ).length ?? 0
+  const hasUnassignedDue = recurring.data?.some(
+    (row) => row.active && !row.account_id && row.next_due_date <= localToday(),
+  )
   const busy = !!(
     editor.editing ||
     editor.deleting ||
@@ -233,7 +256,7 @@ export function RecurringPage() {
         title="Recurring templates"
         description="Recurring generation is manual. Monthly schedules preserve their original day when possible."
         action="New recurring transaction"
-        disabled={busy || !categories.data?.length || !accounts.data}
+        disabled={busy || !categories.data?.length || !accounts.data?.length}
         onAdd={editor.add}
       />
       <RecordFeedback message={editor.feedback} />
@@ -268,7 +291,12 @@ export function RecurringPage() {
         >
           {t(generate.isPending ? 'Generating...' : 'Generate')}
         </Button>
-        {recurring.isSuccess && dueCount === 0 && (
+        {hasUnassignedDue && (
+          <p className="text-sm text-muted-foreground">
+            {t('Assign an account before generating transactions.')}
+          </p>
+        )}
+        {recurring.isSuccess && dueCount === 0 && !hasUnassignedDue && (
           <p className="text-sm text-muted-foreground">
             {t('No recurring transactions are due.')}
           </p>
@@ -374,6 +402,11 @@ export function RecurringPage() {
                     {category} · {kindLabel(record.kind)} ·{' '}
                     {t(record.frequency === 'weekly' ? 'Weekly' : 'Monthly')}
                   </p>
+                  {!record.account_id && (
+                    <p className="text-sm text-destructive">
+                      {t('Assign an account before generating transactions.')}
+                    </p>
+                  )}
                   <p className="text-xl font-semibold break-all">
                     {money(record.amount_minor, record.currency)}
                   </p>
@@ -389,14 +422,16 @@ export function RecurringPage() {
                     >
                       {t(record.active ? 'Pause' : 'Resume')}
                     </Button>
-                    {record.active && record.next_due_date <= localToday() && (
-                      <Button
-                        disabled={busy}
-                        onClick={() => generate.mutate(record.id)}
-                      >
-                        {t('Generate')}
-                      </Button>
-                    )}
+                    {record.active &&
+                      record.account_id &&
+                      record.next_due_date <= localToday() && (
+                        <Button
+                          disabled={busy}
+                          onClick={() => generate.mutate(record.id)}
+                        >
+                          {t('Generate')}
+                        </Button>
+                      )}
                     <RecordActions
                       name={name}
                       disabled={busy}
