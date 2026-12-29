@@ -8,7 +8,7 @@ import {
   Field,
   SuccessNotice,
 } from '@/components/ui/form-controls'
-import type { Currency, Account } from '@/lib/database.types'
+import type { Currency, Account, SavingsGoal } from '@/lib/database.types'
 import type { Category } from '@/features/transactions/transaction-domain'
 import type { FieldError } from 'react-hook-form'
 import type { Message } from '@/lib/i18n'
@@ -54,7 +54,7 @@ export function FormCard({
   title: Message
   children: ReactNode
   onSubmit: React.FormEventHandler<HTMLFormElement>
-  onCancel: () => void
+  onCancel?: () => void
   pending: boolean
   error?: string
 }) {
@@ -79,9 +79,11 @@ export function FormCard({
         </fieldset>
         {error && <ErrorNotice message={error} />}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button onClick={onCancel} disabled={pending}>
-            {t('Cancel')}
-          </Button>
+          {onCancel && (
+            <Button onClick={onCancel} disabled={pending}>
+              {t('Cancel')}
+            </Button>
+          )}
           <Button type="submit" variant="primary" disabled={pending}>
             {t(pending ? 'Saving...' : 'Save')}
           </Button>
@@ -192,23 +194,40 @@ export function CurrencyOptions() {
 export function AccountOptions({
   accounts,
   currency,
-  optional = false,
 }: {
   accounts: Account[]
   currency: Currency
-  optional?: boolean
 }) {
   const { t } = useLocale()
   return (
     <>
-      <option value="">
-        {t(optional ? 'Unassigned' : 'Select an account.')}
-      </option>
+      <option value="">{t('Select an account.')}</option>
       {accounts
         .filter((account) => account.currency === currency)
         .map((account) => (
           <option key={account.id} value={account.id}>
             {account.name}
+          </option>
+        ))}
+    </>
+  )
+}
+export function SavingsGoalOptions({
+  goals,
+  currency,
+}: {
+  goals: SavingsGoal[]
+  currency: Currency
+}) {
+  const { t } = useLocale()
+  return (
+    <>
+      <option value="">{t('General savings')}</option>
+      {goals
+        .filter((goal) => goal.currency === currency)
+        .map((goal) => (
+          <option key={goal.id} value={goal.id}>
+            {goal.name}
           </option>
         ))}
     </>

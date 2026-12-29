@@ -1,15 +1,22 @@
 import { z } from 'zod'
 import { supabase } from '@/lib/supabase'
 import type { Database, RecurringTransaction } from '@/lib/database.types'
-import { transactionKey } from '@/features/transactions/transaction-data'
+import type { Transaction } from '@/features/transactions/transaction-domain'
+import {
+  saveTransaction,
+  transactionKey,
+} from '@/features/transactions/transaction-data'
 import {
   exactAmount,
   exactBalance,
+  checkSavingsError,
   type AccountValues,
   type TransferValues,
   type BudgetValues,
   type RecurringValues,
   type GoalValues,
+  type SavingsMovementValues,
+  type SavingsExpenseValues,
 } from './finance-domain'
 
 type Tables = Database['public']['Tables']
@@ -19,20 +26,37 @@ type FinanceTable =
   | 'budgets'
   | 'recurring_transactions'
   | 'savings_goals'
+  | 'savings_movements'
 type FinanceRow<T extends FinanceTable> = Tables[T]['Row']
 const amountRows = z.array(
-  z.object({ id: z.uuid(), balance: z.string().regex(/^-?\d+$/) }),
+  z.object({
+    id: z.uuid(),
+    balance: z.string().regex(/^-?\d+$/),
+    available: z.string().regex(/^-?\d+$/),
+    reserved: z.string().regex(/^\d+$/),
+  }),
 )
 const spendingRows = z.array(
   z.object({ id: z.uuid(), spent: z.string().regex(/^\d+$/) }),
+)
+const allocationRows = z.array(
+  z.object({
+    account_id: z.uuid(),
+    goal_id: z.uuid().nullable(),
+    reserved: z.string().regex(/^\d+$/),
+  }),
 )
 
 function database() {
   if (!supabase) throw new Error('Supabase configuration is required.')
   return supabase
 }
-function checkError(error: { code?: string } | null, fallback: string) {
+function checkError(
+  error: { code?: string; message?: string } | null,
+  fallback: string,
+) {
   if (!error) return
+  checkSavingsError(error)
   if (error.code === '23505')
     throw new Error('A record with the same details already exists.')
   if (error.code === '23503')
@@ -48,6 +72,10 @@ export const balanceKey = (owner: string, to: string) =>
   [...financeKey(owner, 'accounts'), 'balances', to] as const
 export const spendingKey = (owner: string, month: string) =>
   [...financeKey(owner, 'budgets'), 'spending', month] as const
+export const savingsSnapshotKey = (owner: string, to: string) =>
+  [...financeKey(owner, 'savings_movements'), 'snapshot', to] as const
+export const savingsExpensesKey = (owner: string) =>
+  [...transactionKey(owner), 'savings-expenses'] as const
 
 export async function listFinance<T extends FinanceTable>(
   owner: string,
@@ -94,6 +122,8 @@ export async function deleteFinance(
     .eq('id', id)
     .select('id')
     .single()
+  if (table === 'savings_goals' && error?.code === '23503')
+    throw new Error('Goals with savings history cannot be deleted.')
   checkError(error, 'Unable to delete financial record.')
 }
 export function listAccounts(owner: string, signal: AbortSignal) {
@@ -124,6 +154,38 @@ export async function loadSpending(
   const parsed = spendingRows.safeParse(data)
   if (!parsed.success) throw new Error('Unable to load budget spending.')
   return parsed.data
+}
+export async function loadSavingsSnapshot(
+  owner: string,
+  to: string,
+  signal: AbortSignal,
+) {
+  const { data, error } = await database()
+    .rpc('savings_snapshot', { p_owner: owner, p_to: to })
+    .abortSignal(signal)
+  checkError(error, 'Unable to load savings balances.')
+  const parsed = allocationRows.safeParse(data)
+  if (!parsed.success) throw new Error('Unable to load savings balances.')
+  return parsed.data
+}
+
+export async function listSavingsExpenses(owner: string, signal: AbortSignal) {
+  const rows: Transaction[] = []
+  const batch = 500
+  for (let offset = 0; ; offset += batch) {
+    const { data, error } = await database()
+      .from('transactions')
+      .select('*')
+      .eq('user_id', owner)
+      .eq('from_savings', true)
+      .order('id')
+      .range(offset, offset + batch - 1)
+      .abortSignal(signal)
+    checkError(error, 'Unable to load savings expenses.')
+    if (!data) throw new Error('Unable to load savings expenses.')
+    rows.push(...data)
+    if (data.length < batch) return rows
+  }
 }
 export function saveAccount(owner: string, values: AccountValues, id?: string) {
   const { opening, ...fields } = values
@@ -161,6 +223,39 @@ export function saveTransfer(
       .single(),
   )
 }
+export function saveSavingsMovement(
+  owner: string,
+  values: SavingsMovementValues,
+  id?: string,
+) {
+  const { amount, goal_id, ...fields } = values
+  const record: Tables['savings_movements']['Insert'] = {
+    ...fields,
+    goal_id: goal_id || null,
+    amount_minor: exactAmount(amount),
+  }
+  const relation = database().from('savings_movements')
+  return persistedId(
+    (id
+      ? relation.update(record).eq('user_id', owner).eq('id', id)
+      : relation.insert({ ...record, user_id: owner })
+    )
+      .select('id')
+      .single(),
+  )
+}
+
+export function saveSavingsExpense(
+  owner: string,
+  values: SavingsExpenseValues,
+  id?: string,
+) {
+  const { goal_id, ...transaction } = values
+  return saveTransaction(owner, transaction, id, {
+    from_savings: true,
+    savings_goal_id: goal_id || null,
+  })
+}
 export function saveBudget(owner: string, values: BudgetValues, id?: string) {
   const { amount, month, ...fields } = values
   const record: Tables['budgets']['Insert'] = {
@@ -185,6 +280,7 @@ export async function saveRecurring(
   template?: RecurringTransaction,
 ) {
   const { amount, account_id, ...fields } = values
+  if (!account_id) throw new Error('Select an account.')
   const anchor_day =
     template?.next_due_date === values.next_due_date &&
     template.frequency === values.frequency
@@ -192,7 +288,7 @@ export async function saveRecurring(
       : Number(values.next_due_date.slice(8, 10))
   const record = {
     ...fields,
-    account_id: account_id || null,
+    account_id,
     amount_minor: exactAmount(amount),
     anchor_day,
   }
@@ -252,18 +348,17 @@ export async function generateRecurring(
   return parsed.data
 }
 export function saveGoal(owner: string, values: GoalValues, id?: string) {
-  const { target, saved, target_date, ...fields } = values
-  const record: Tables['savings_goals']['Insert'] = {
+  const { target, target_date, ...fields } = values
+  const record = {
     ...fields,
     target_date: target_date || null,
     target_minor: exactAmount(target),
-    saved_minor: exactBalance(saved),
   }
   const relation = database().from('savings_goals')
   return persistedId(
     (id
       ? relation.update(record).eq('user_id', owner).eq('id', id)
-      : relation.insert({ ...record, user_id: owner })
+      : relation.insert({ ...record, saved_minor: 0, user_id: owner })
     )
       .select('id')
       .single(),

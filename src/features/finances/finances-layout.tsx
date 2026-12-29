@@ -8,9 +8,9 @@ import { Landmark, PieChart, Repeat, Target } from 'lucide-react'
 
 const sections = [
   { to: 'accounts', label: 'Accounts', icon: Landmark },
+  { to: 'savings', label: 'Savings', icon: Target },
   { to: 'budgets', label: 'Budgets', icon: PieChart },
   { to: 'recurring', label: 'Recurring transactions', icon: Repeat },
-  { to: 'goals', label: 'Savings goals', icon: Target },
 ] satisfies { to: string; label: Message; icon: typeof Landmark }[]
 
 export function FinancesLayout() {

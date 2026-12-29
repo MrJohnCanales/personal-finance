@@ -44,6 +44,14 @@ vi.mock('@/features/finances/finance-data', () => ({
       opening_balance_minor: 0,
       user_id: 'owner-a',
     },
+    {
+      id: '502acfa5-0fbc-43b9-938d-27bca9a3416e',
+      currency: 'USD',
+      name: 'Dollar account',
+      kind: 'bank',
+      opening_balance_minor: 0,
+      user_id: 'owner-a',
+    },
   ],
 }))
 
@@ -74,6 +82,8 @@ const transaction: Transaction = {
   recurring_id: null,
   recurring_due_date: null,
   exchange_rate: null,
+  from_savings: false,
+  savings_goal_id: null,
 }
 
 function show(page: React.ReactNode, entry = '/') {
@@ -200,6 +210,7 @@ describe('Transaction management', () => {
           kind: 'income',
           category_id: income.id,
           currency: 'USD',
+          account_id: '502acfa5-0fbc-43b9-938d-27bca9a3416e',
           amount: '18.25',
         }),
         undefined,
@@ -224,10 +235,22 @@ describe('Transaction management', () => {
     await user.clear(amount)
     await user.type(amount, '13.01')
     await user.click(screen.getByRole('button', { name: 'Save transaction' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Select an account.',
+    )
+    expect(api.saveTransaction).not.toHaveBeenCalled()
+    await user.selectOptions(
+      screen.getByLabelText('Financial account'),
+      '52e2aa3a-9927-46ff-9601-123f96b5c79c',
+    )
+    await user.click(screen.getByRole('button', { name: 'Save transaction' }))
     await waitFor(() =>
       expect(api.saveTransaction).toHaveBeenCalledWith(
         owner,
-        expect.objectContaining({ amount: '13.01' }),
+        expect.objectContaining({
+          amount: '13.01',
+          account_id: '52e2aa3a-9927-46ff-9601-123f96b5c79c',
+        }),
         transaction.id,
       ),
     )

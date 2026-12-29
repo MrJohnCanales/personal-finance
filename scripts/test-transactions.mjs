@@ -29,6 +29,7 @@ const server = await createServer({
 })
 const marker = 'M3 test ' + randomUUID()
 const signal = new AbortController().signal
+let accountIds = {}
 let client
 let owner
 let categoryId
@@ -51,6 +52,24 @@ try {
   assert.ok(client, 'Use a valid Supabase URL and public API key.')
 
   owner = await signIn(TEST_USER_A_EMAIL, TEST_USER_A_PASSWORD)
+  const accountResult = await client
+    .from('accounts')
+    .insert(
+      ['NIO', 'USD'].map((currency) => ({
+        name: marker + ' ' + currency,
+        kind: 'cash',
+        currency,
+        opening_balance_minor: 0,
+      })),
+    )
+    .select('id,currency')
+  assert.ok(
+    !accountResult.error && accountResult.data.length === 2,
+    'Create test accounts',
+  )
+  accountIds = Object.fromEntries(
+    accountResult.data.map((row) => [row.currency, row.id]),
+  )
   categoryId = await data.saveCategory(owner, { name: marker, kind: 'expense' })
   await data.saveCategory(
     owner,
@@ -78,6 +97,7 @@ try {
       ...base,
       amount: index === 0 ? '90071992547409.91' : String(index) + '.01',
       currency: index % 2 ? 'USD' : 'NIO',
+      account_id: accountIds[index % 2 ? 'USD' : 'NIO'],
     })
   }
   const filters = {
@@ -135,6 +155,7 @@ try {
       ...base,
       amount: '25.19',
       currency: 'USD',
+      account_id: accountIds.USD,
       description: marker + ' edited',
       transaction_date: '2026-12-16',
     },
@@ -179,24 +200,34 @@ try {
   console.log('Live feature data access rejects cross-account operations.')
 } finally {
   try {
-    if (client && owner && categoryId) {
+    if (client && owner && (Object.keys(accountIds).length || categoryId)) {
       await client.auth.signOut({ scope: 'local' })
       await signIn(TEST_USER_A_EMAIL, TEST_USER_A_PASSWORD)
-      const transactions = await client
-        .from('transactions')
-        .delete()
-        .eq('user_id', owner)
-        .eq('category_id', categoryId)
-      const category = await client
-        .from('categories')
-        .delete()
-        .eq('user_id', owner)
-        .eq('id', categoryId)
-      assert.ok(
-        !transactions.error && !category.error,
-        'Synthetic record cleanup failed.',
-      )
-      console.log('Synthetic records removed.')
+      if (categoryId) {
+        const transactions = await client
+          .from('transactions')
+          .delete()
+          .eq('user_id', owner)
+          .eq('category_id', categoryId)
+        const category = await client
+          .from('categories')
+          .delete()
+          .eq('user_id', owner)
+          .eq('id', categoryId)
+        assert.ok(
+          !transactions.error && !category.error,
+          'Synthetic record cleanup failed.',
+        )
+        console.log('Synthetic records removed.')
+      }
+      if (Object.keys(accountIds).length) {
+        const deleted = await client
+          .from('accounts')
+          .delete()
+          .eq('user_id', owner)
+          .in('id', Object.values(accountIds))
+        assert.ok(!deleted.error, 'Test account cleanup failed.')
+      }
     }
   } finally {
     await client?.auth.signOut({ scope: 'local' })

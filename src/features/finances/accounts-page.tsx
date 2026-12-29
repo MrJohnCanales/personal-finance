@@ -9,13 +9,11 @@ import { Field, ErrorNotice } from '@/components/ui/form-controls'
 import { inputClass } from '@/components/ui/form-controls'
 import { useLocale } from '@/app/locale-context'
 import type { Account, Transfer } from '@/lib/database.types'
-import type { Message } from '@/lib/i18n'
 import { decimalAmount } from '@/lib/money'
 import { localToday } from '@/lib/financial-period'
 import {
-  accountSchema,
   transferSchema,
-  accountKinds,
+  accountLabels,
   type AccountValues,
   type TransferValues,
 } from './finance-domain'
@@ -28,6 +26,7 @@ import {
   saveAccount,
   saveTransfer,
 } from './finance-data'
+import { AccountForm } from './account-form'
 import { useFinanceEditor } from './finance-editor'
 import {
   AccountOptions,
@@ -41,86 +40,6 @@ import {
   RecordFeedback,
   SectionHeading,
 } from './finance-ui'
-
-const accountLabels: Record<Account['kind'], Message> = {
-  cash: 'Cash',
-  bank: 'Bank account',
-  credit: 'Credit card',
-  other: 'Other',
-}
-
-function AccountForm({
-  record,
-  onSave,
-  onCancel,
-  pending,
-  error,
-}: {
-  record?: Account
-  onSave: (values: AccountValues) => void
-  onCancel: () => void
-  pending: boolean
-  error?: string
-}) {
-  const { t, language } = useLocale()
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<AccountValues>({
-    resolver: zodResolver(accountSchema(language)),
-    defaultValues: {
-      name: record?.name ?? '',
-      kind: record?.kind ?? 'cash',
-      currency: record?.currency ?? 'NIO',
-      opening: decimalAmount(record?.opening_balance_minor ?? 0),
-    },
-  })
-  return (
-    <FormCard
-      title={record ? 'Edit account' : 'New account'}
-      onSubmit={handleSubmit(onSave)}
-      onCancel={onCancel}
-      pending={pending}
-      error={error}
-    >
-      <Field label={t('Account name')} error={errors.name?.message}>
-        <input
-          {...register('name')}
-          className={inputClass}
-          maxLength={80}
-          autoFocus
-        />
-      </Field>
-      <Field label={t('Account type')}>
-        <select {...register('kind')} className={inputClass}>
-          {accountKinds.map((kind) => (
-            <option value={kind} key={kind}>
-              {t(accountLabels[kind])}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <CurrencyField>
-        <select {...register('currency')} className={inputClass}>
-          <CurrencyOptions />
-        </select>
-      </CurrencyField>
-      <div className="space-y-1.5">
-        <Field label={t('Opening balance')} error={errors.opening?.message}>
-          <input
-            {...register('opening')}
-            className={inputClass}
-            inputMode="decimal"
-          />
-        </Field>
-        <p className="text-xs text-muted-foreground">
-          {t('Opening balance before assigned activity.')}
-        </p>
-      </div>
-    </FormCard>
-  )
-}
 
 function TransferForm({
   record,
@@ -295,7 +214,7 @@ export function AccountsPage() {
     <div className="space-y-6">
       <SectionHeading
         title="Account balances"
-        description="Current account balances include opening balances, assigned transactions and transfers."
+        description="Total balances include available funds and reserved savings."
         action="New account"
         disabled={busy}
         onAdd={accountEditor.add}
@@ -347,9 +266,9 @@ export function AccountsPage() {
           )}
           <div className="grid gap-4 lg:grid-cols-2">
             {rows.map((account) => {
-              const amount = balances.data?.find(
+              const balance = balances.data?.find(
                 (row) => row.id === account.id,
-              )?.balance
+              )
               return (
                 <Card key={account.id} className="min-w-0 space-y-3">
                   <div className="flex items-center gap-3">
@@ -365,11 +284,40 @@ export function AccountsPage() {
                       </p>
                     </div>
                   </div>
-                  <p className="break-all rounded-xl bg-muted/50 p-3 text-2xl font-bold tracking-tight tabular-nums">
-                    {amount !== undefined
-                      ? money(amount, account.currency)
-                      : '—'}
-                  </p>
+                  <dl className="space-y-3 rounded-xl bg-muted/50 p-3 tabular-nums">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">
+                        {t('Total balance')}
+                      </dt>
+                      <dd className="break-all text-2xl font-bold tracking-tight">
+                        {balance
+                          ? money(balance.balance, account.currency)
+                          : '—'}
+                      </dd>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="min-w-0">
+                        <dt className="text-xs text-muted-foreground">
+                          {t('Available balance')}
+                        </dt>
+                        <dd className="break-all font-semibold">
+                          {balance
+                            ? money(balance.available, account.currency)
+                            : '—'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-xs text-muted-foreground">
+                          {t('Reserved savings')}
+                        </dt>
+                        <dd className="break-all font-semibold">
+                          {balance
+                            ? money(balance.reserved, account.currency)
+                            : '—'}
+                        </dd>
+                      </div>
+                    </div>
+                  </dl>
                   <p className="text-xs text-muted-foreground">
                     {t('Opening balance')}{' '}
                     {money(account.opening_balance_minor, account.currency)}
@@ -392,6 +340,12 @@ export function AccountsPage() {
                       {t('New transaction')}
                     </Link>
                     <Link
+                      to={`/finances/savings?operation=contribution&account=${account.id}`}
+                      className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+                    >
+                      {t('Save money')}
+                    </Link>
+                    <Link
                       to={`/transactions?account=${account.id}`}
                       className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
                     >
@@ -403,11 +357,19 @@ export function AccountsPage() {
               )
             })}
           </div>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'Existing unassigned transactions can be assigned from transaction history.',
-            )}
-          </p>
+          <Card className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              {t(
+                'Existing unassigned transactions can be assigned from transaction history.',
+              )}
+            </p>
+            <Link
+              to="/transactions?account=unassigned"
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+            >
+              {t('Review unassigned transactions')}
+            </Link>
+          </Card>
         </>
       )}
       <section

@@ -26,7 +26,7 @@ export function createTransactionSchema(language: Language = 'en') {
   return z.object({
     kind: z.enum(kinds),
     category_id: z.uuid('Select a category.'),
-    account_id: z.union([z.literal(''), z.uuid()]).optional(),
+    account_id: z.uuid('Select an account.'),
     amount: z
       .string()
       .transform((value) => normalizeDecimalInput(value, language))

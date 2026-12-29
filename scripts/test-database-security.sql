@@ -10,18 +10,28 @@ declare
   function_oid regprocedure;
   private_tables constant text[] := array[
     'profiles', 'categories', 'transactions', 'accounts', 'transfers',
-    'budgets', 'recurring_transactions', 'savings_goals'
+    'budgets', 'recurring_transactions', 'savings_goals', 'savings_movements'
   ];
   client_functions constant text[] := array[
     'public.dashboard_snapshot(uuid,date,date)',
     'public.report_snapshot(uuid,text,date,date,date,date,text)',
     'public.account_balances(uuid,date)',
+    'public.savings_snapshot(uuid,date)',
+    'public.savings_period_snapshot(uuid,date,date,date,date,text)',
     'public.budget_snapshot(uuid,date)',
     'public.generate_due_transactions(uuid,date,uuid)',
     'public.consolidated_dashboard_snapshot(uuid,date,date)',
     'public.consolidated_report_snapshot(uuid,text,date,date,date,date,text)',
     'public.convert_minor(bigint,text,text,integer)',
     'public.save_currency_preferences(uuid,text,integer)'
+  ];
+  internal_functions constant text[] := array[
+    'public.apply_transaction_exchange_rate()',
+    'public.require_financial_account()',
+    'public.lock_savings_owner()',
+    'public.lock_savings_admin_owner()',
+    'public.validate_savings_balances()',
+    'public.preserve_legacy_savings_amount()'
   ];
 begin
   if exists (
@@ -58,6 +68,16 @@ begin
     end if;
   end loop;
 
+  table_oid := to_regclass('public.account_activity');
+  if table_oid is null or not exists (
+    select 1 from pg_class where oid = table_oid and relkind = 'v'
+      and 'security_invoker=true' = any(reloptions)
+  ) or has_table_privilege('anon', table_oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+    or not has_table_privilege('authenticated', table_oid, 'SELECT')
+    or has_table_privilege('authenticated', table_oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') then
+    raise exception 'Unsafe account activity view or grants';
+  end if;
+
   foreach function_signature in array client_functions loop
     function_oid := to_regprocedure(function_signature);
     if function_oid is null or not exists (
@@ -81,16 +101,26 @@ begin
     raise exception 'Unsafe profile trigger function';
   end if;
 
-  function_oid := to_regprocedure('public.apply_transaction_exchange_rate()');
-  if function_oid is null or not exists (
-    select 1 from pg_proc where oid = function_oid and not prosecdef
-      and 'search_path=""' = any(proconfig)
-  ) or has_function_privilege('anon', function_oid, 'EXECUTE')
-    or has_function_privilege('authenticated', function_oid, 'EXECUTE') then
-    raise exception 'Unsafe exchange rate trigger function';
-  end if;
+  foreach function_signature in array internal_functions loop
+    function_oid := to_regprocedure(function_signature);
+    if function_oid is null or not exists (
+      select 1 from pg_proc where oid = function_oid and not prosecdef
+        and 'search_path=""' = any(proconfig)
+    ) or has_function_privilege('anon', function_oid, 'EXECUTE')
+      or has_function_privilege('authenticated', function_oid, 'EXECUTE') then
+      raise exception 'Unsafe internal trigger function: %', function_signature;
+    end if;
+  end loop;
 
-  raise notice 'RLS, least-privilege grants and function security verified for all eight private tables and eleven functions.';
+  foreach table_name in array array['accounts', 'transactions', 'transfers', 'savings_movements'] loop
+    if (select count(*) from pg_trigger where tgrelid = to_regclass(format('public.%I', table_name))
+      and tgenabled = 'O' and tgname in ('savings_owner_lock', 'savings_admin_owner_lock',
+        'savings_validate_insert', 'savings_validate_update', 'savings_validate_delete')) <> 5 then
+      raise exception 'Missing savings balance validation triggers: %', table_name;
+    end if;
+  end loop;
+
+  raise notice 'RLS, least-privilege grants, the derived activity view and internal savings triggers verified.';
 end;
 $$;
 

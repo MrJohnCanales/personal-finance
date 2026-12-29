@@ -5,12 +5,20 @@ A mobile-first personal finance application for managing income, expenses, accou
 ## Features
 
 - Record and categorize income and expenses with search, filters and transaction history.
-- View combined monthly income, expenses, net balance, savings rate and financial trends in USD or NIO.
+- View combined monthly income, expenses, net balance, cash flow savings rate and financial trends in USD or NIO. Dashboard and Reports also show savings activity and account balances separately in each original currency.
 - Configure a default NIO-per-USD exchange rate and override it for individual transactions. Historical reports use the rates recorded with those transactions.
-- Manage financial accounts, same-currency transfers, monthly budgets, recurring transactions and savings goals.
+- Manage financial accounts, same-currency transfers, monthly budgets and recurring transactions. Use Finances > Savings to reserve money, withdraw it, pay from savings and manage goals and savings history.
 - Use the application on desktop or mobile, with responsive navigation and accessible form controls.
 
+Users must create a financial account before accessing the main application. New and edited transactions and new recurring templates require an account of the same currency. Existing unassigned transactions are preserved and can be reviewed from Finances > Accounts > Review unassigned transactions. Assign historical transactions explicitly, using an opening balance from before the assigned activity to avoid double counting. Existing recurring templates without an account must be assigned before generation can resume. Historical exchange-rate-only backfills remain supported before account assignment.
+
 Financial accounts retain their original currencies. Reports convert transactions into the selected reporting currency using exact arithmetic. Transfers move funds between accounts and are excluded from income and expense reports.
+
+Account balances distinguish total funds, reserved savings and available funds (total minus reserved). Savings contributions allocate available money to reserves in the same account or another account of the same currency. Withdrawals release reserves to available funds, optionally moving them to another account. A savings-funded purchase is one expense transaction with a savings funding marker, so it reduces both the account total and its reserve while appearing once in budgets and income/expense reports. Contributions and withdrawals are stored separately in `savings_movements` and do not count as income or expenses.
+
+Savings allocations can optionally reference a goal. General savings and each goal are separate nonnegative reserves within each account. Goal progress is calculated from the `savings_snapshot` function through the current date, combining reserved balances for the goal across accounts of its currency. Contributions, withdrawals and savings-funded expenses appear in savings history and update the goal automatically. Previously entered manual goal amounts are retained as read-only historical references. Use the Save towards goal action to allocate existing money from a financial account. New goals start with zero allocated savings. Database validation uses exact minor units and evaluates account activity at the end of each recorded calendar date. It rejects unfunded contributions, overdrawn reserves and edits to transactions, transfers or opening balances that would invalidate reserved savings. Ordinary negative account balances remain supported when no reserve is held. Financial writes through the authenticated API use owner-scoped transaction locks at PostgreSQL's default READ COMMITTED isolation level, including recurring generation and exchange-rate preference updates.
+
+Dashboard and Reports share the `savings_period_snapshot` function. For each currency, it calculates contributions, withdrawals, spending from savings, and net savings contribution (contributions minus withdrawals and savings-funded expenses) over the selected inclusive dates. Opening reserves reflect activity before the period, while reserved, available and total account balances reflect activity through the period's end date, including opening account balances. Reports also show the previous period and monthly or yearly savings activity. These metrics retain their original account currencies, independently of the consolidated reporting currency and its recorded transaction exchange rates. The cash flow savings rate continues to measure net income divided by income.
 
 ## Technology
 
@@ -83,13 +91,14 @@ npm run test:reports
 npm run test:finances
 ```
 
-These public API suites verify authenticated ownership and isolation, transaction and category management, exact mixed-currency aggregates, account balances, recurring transactions, budgets and savings goals. `npm run seed:demo` adds synthetic demonstration records to local test accounts.
+These public API suites verify authenticated ownership and isolation, transaction and category management, exact mixed-currency aggregates, account balances, recurring transactions, budgets, savings movements, savings expense history, automatically calculated goal progress and dated savings reporting with comparisons and trends. `npm run seed:demo` adds synthetic demonstration records to local test accounts.
 
 A database administrator can separately run the read-only catalog audit and transactional currency test against local Supabase.
 
 ```cmd
 type scripts\test-database-security.sql | docker exec -i supabase_db_personal-finance psql -U postgres -d postgres -v ON_ERROR_STOP=1
 type scripts\test-currency-conversion.sql | docker exec -i supabase_db_personal-finance psql -U postgres -d postgres -v ON_ERROR_STOP=1
+type scripts\test-savings-migration.sql | docker exec -i supabase_db_personal-finance psql -U postgres -d postgres -v ON_ERROR_STOP=1
 npx supabase db lint --schema public --fail-on warning
 ```
 

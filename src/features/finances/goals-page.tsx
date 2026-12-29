@@ -1,31 +1,28 @@
-import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useOutletContext } from 'react-router'
 import { Target } from 'lucide-react'
 import { Card } from '@/components/ui/card'
-import { Field, ErrorNotice } from '@/components/ui/form-controls'
+import { Field, Button } from '@/components/ui/form-controls'
 import { inputClass } from '@/components/ui/form-controls'
 import { useLocale } from '@/app/locale-context'
-import type { SavingsGoal } from '@/lib/database.types'
+import type { SavingsGoal, SavingsAllocation } from '@/lib/database.types'
 import { decimalAmount } from '@/lib/money'
 import { formatPercent } from '@/features/reports/report-domain'
-import { goalSchema, progressWidth, type GoalValues } from './finance-domain'
-import { financeKey, listFinance, saveGoal } from './finance-data'
-import { useFinanceEditor } from './finance-editor'
+import {
+  goalSchema,
+  progressWidth,
+  reservedAmount,
+  type GoalValues,
+} from './finance-domain'
 import {
   CurrencyField,
   CurrencyOptions,
-  DeleteConfirmation,
   EmptyRecords,
   FormCard,
-  LoadingRecords,
   RecordActions,
-  RecordFeedback,
-  SectionHeading,
 } from './finance-ui'
 
-function GoalForm({
+export function GoalForm({
   record,
   onSave,
   onCancel,
@@ -49,7 +46,6 @@ function GoalForm({
       name: record?.name ?? '',
       currency: record?.currency ?? 'NIO',
       target: record ? decimalAmount(record.target_minor) : '',
-      saved: decimalAmount(record?.saved_minor ?? 0),
       target_date: record?.target_date ?? '',
     },
   })
@@ -71,19 +67,16 @@ function GoalForm({
       </Field>
       <CurrencyField>
         <select {...register('currency')} className={inputClass}>
-          <CurrencyOptions />
+          {record && record.saved_minor > 0 ? (
+            <option value={record.currency}>{record.currency}</option>
+          ) : (
+            <CurrencyOptions />
+          )}
         </select>
       </CurrencyField>
       <Field label={t('Target amount')} error={errors.target?.message}>
         <input
           {...register('target')}
-          inputMode="decimal"
-          className={inputClass}
-        />
-      </Field>
-      <Field label={t('Saved amount')} error={errors.saved?.message}>
-        <input
-          {...register('saved')}
           inputMode="decimal"
           className={inputClass}
         />
@@ -101,117 +94,101 @@ function GoalForm({
     </FormCard>
   )
 }
-export function GoalsPage() {
-  const owner = useOutletContext<string>(),
-    { t, money, date, language } = useLocale()
-  const goals = useQuery({
-    queryKey: financeKey(owner, 'savings_goals'),
-    queryFn: ({ signal }) => listFinance(owner, 'savings_goals', signal),
-  })
-  const editor = useFinanceEditor<SavingsGoal, GoalValues>(
-    owner,
-    'savings_goals',
-    (values, record) => saveGoal(owner, values, record?.id),
-  )
-  const busy = !!(editor.editing || editor.deleting)
-  return (
-    <div className="space-y-5">
-      <SectionHeading
-        title="Savings goals"
-        description="Savings goals track manually allocated savings and do not change account balances."
-        action="New savings goal"
-        disabled={busy}
-        onAdd={editor.add}
+export function SavingsGoals({
+  goals,
+  allocations,
+  disabled,
+  onEdit,
+  onDelete,
+  onContribute,
+}: {
+  goals: SavingsGoal[]
+  allocations: SavingsAllocation[]
+  disabled: boolean
+  onEdit: (goal: SavingsGoal) => void
+  onDelete: (goal: SavingsGoal) => void
+  onContribute: (goal: SavingsGoal) => void
+}) {
+  const { t, money, date, language } = useLocale()
+  if (!goals.length)
+    return (
+      <EmptyRecords
+        message="No savings goals yet."
+        description="Set a target and track how much you save toward it."
       />
-      <RecordFeedback message={editor.feedback} />
-      {editor.editing && (
-        <GoalForm
-          key={editor.editing === 'new' ? 'new' : editor.editing.id}
-          record={editor.editing === 'new' ? undefined : editor.editing}
-          onSave={editor.mutation.mutate}
-          onCancel={editor.cancel}
-          pending={editor.mutation.isPending}
-          error={editor.mutation.error?.message}
-        />
-      )}
-      {editor.deleting && (
-        <DeleteConfirmation
-          onCancel={editor.cancel}
-          onConfirm={() => editor.removal.mutate(editor.deleting!.id)}
-          pending={editor.removal.isPending}
-          error={editor.removal.error?.message}
-        />
-      )}
-      {goals.isPending ? (
-        <LoadingRecords />
-      ) : goals.isError ? (
-        <ErrorNotice
-          message={goals.error.message}
-          retry={() => void goals.refetch()}
-        />
-      ) : !goals.data.length ? (
-        <EmptyRecords
-          message="No savings goals yet."
-          description="Set a target and track how much you save toward it."
-        />
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {goals.data.map((goal) => {
-            const saved = BigInt(goal.saved_minor),
-              target = BigInt(goal.target_minor)
-            return (
-              <Card key={goal.id} className="min-w-0 space-y-4">
-                <div className="flex gap-3 items-center">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-primary">
-                    <Target size={20} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="font-semibold break-words">{goal.name}</h3>
-                    <p className="text-xs text-muted-foreground">
-                      {goal.target_date
-                        ? date(goal.target_date)
-                        : t('No target date')}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap justify-between gap-2">
-                  <p className="break-all font-semibold">
-                    {t('Saved')} {money(saved, goal.currency)}
-                  </p>
-                  <p className="text-sm text-muted-foreground break-all">
-                    {money(target, goal.currency)}
-                  </p>
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="h-2 rounded-full bg-muted overflow-hidden"
-                >
-                  <div
-                    className="h-full rounded-full bg-primary"
-                    style={{ width: progressWidth(saved, target) }}
-                  />
-                </div>
-                <div className="flex flex-wrap justify-between gap-2 text-sm">
-                  <p className="text-primary font-semibold">
-                    {formatPercent(saved, target, language)}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {saved >= target
-                      ? t('Goal reached')
-                      : `${t('Remaining')} ${money(target - saved, goal.currency)}`}
-                  </p>
-                </div>
-                <RecordActions
-                  name={goal.name}
-                  disabled={busy}
-                  onEdit={() => editor.edit(goal)}
-                  onDelete={() => editor.requestDelete(goal)}
-                />
-              </Card>
-            )
-          })}
-        </div>
-      )}
+    )
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {goals.map((goal) => {
+        const saved = reservedAmount(allocations, goal.id),
+          target = BigInt(goal.target_minor)
+        return (
+          <Card key={goal.id} className="min-w-0 space-y-4">
+            <div className="flex gap-3 items-center">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-primary">
+                <Target size={20} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-semibold break-words">{goal.name}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {goal.target_date
+                    ? date(goal.target_date)
+                    : t('No target date')}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap justify-between gap-2">
+              <p className="break-all font-semibold">
+                {t('Saved')} {money(saved, goal.currency)}
+              </p>
+              <p className="text-sm text-muted-foreground break-all">
+                {money(target, goal.currency)}
+              </p>
+            </div>
+            <div
+              aria-hidden="true"
+              className="h-2 rounded-full bg-muted overflow-hidden"
+            >
+              <div
+                className="h-full rounded-full bg-primary"
+                style={{ width: progressWidth(saved, target) }}
+              />
+            </div>
+            <div className="flex flex-wrap justify-between gap-2 text-sm">
+              <p className="text-primary font-semibold">
+                {formatPercent(saved, target, language)}
+              </p>
+              <p className="text-muted-foreground">
+                {saved >= target
+                  ? t('Goal reached')
+                  : `${t('Remaining')} ${money(target - saved, goal.currency)}`}
+              </p>
+            </div>
+            {goal.saved_minor > 0 && (
+              <p className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">
+                {t('Previously recorded savings')}{' '}
+                {money(goal.saved_minor, goal.currency)}.{' '}
+                {t(
+                  'Allocate existing funds to this goal to track them in account balances.',
+                )}
+              </p>
+            )}
+            <Button
+              variant="primary"
+              disabled={disabled}
+              onClick={() => onContribute(goal)}
+            >
+              {t('Save towards goal')}
+            </Button>
+            <RecordActions
+              name={goal.name}
+              disabled={disabled}
+              onEdit={() => onEdit(goal)}
+              onDelete={() => onDelete(goal)}
+            />
+          </Card>
+        )
+      })}
     </div>
   )
 }

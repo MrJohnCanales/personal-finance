@@ -24,6 +24,7 @@ let owner
 const categoryIds = []
 const transactionIds = []
 const signal = new AbortController().signal
+let accountIds = {}
 const marker = 'M4 test ' + randomUUID()
 const range = { from: '1900-06-01', to: '1900-06-30' }
 const max = BigInt(Number.MAX_SAFE_INTEGER)
@@ -58,6 +59,24 @@ try {
   const dashboard = modules[1]
   const data = modules[2]
   owner = await signIn(env.TEST_USER_A_EMAIL, env.TEST_USER_A_PASSWORD)
+  const accountResult = await client
+    .from('accounts')
+    .insert(
+      ['NIO', 'USD'].map((currency) => ({
+        name: marker + ' ' + currency,
+        kind: 'cash',
+        currency,
+        opening_balance_minor: 0,
+      })),
+    )
+    .select('id,currency')
+  assert.ok(
+    !accountResult.error && accountResult.data.length === 2,
+    'Create test accounts',
+  )
+  accountIds = Object.fromEntries(
+    accountResult.data.map((row) => [row.currency, row.id]),
+  )
   const before = await dashboard.loadDashboard(owner, range, signal)
   const broader = { from: null, to: '1900-06-30' }
   const beforeAll = await dashboard.loadDashboard(owner, broader, signal)
@@ -84,6 +103,7 @@ try {
       await data.saveTransaction(owner, {
         kind,
         currency,
+        account_id: accountIds[currency],
         amount,
         exchange_rate: '40.0000',
         category_id: kind === 'income' ? income : expense,
@@ -188,26 +208,40 @@ try {
   console.log('Anonymous and cross-account dashboard API isolation passed.')
 } finally {
   try {
-    if (client && owner && categoryIds.length) {
+    if (
+      client &&
+      owner &&
+      (Object.keys(accountIds).length || categoryIds.length)
+    ) {
       await client.auth.signOut({ scope: 'local' })
       await signIn(env.TEST_USER_A_EMAIL, env.TEST_USER_A_PASSWORD)
-      const transactions = await client
-        .from('transactions')
-        .delete()
-        .eq('user_id', owner)
-        .in('category_id', categoryIds)
-      const categories = await client
-        .from('categories')
-        .delete()
-        .eq('user_id', owner)
-        .in('id', categoryIds)
-      assert.ok(
-        !transactions.error && !categories.error,
-        'Dashboard test record cleanup failed.',
-      )
-      console.log(
-        'Synthetic verification records removed; demo data preserved.',
-      )
+      if (categoryIds.length) {
+        const transactions = await client
+          .from('transactions')
+          .delete()
+          .eq('user_id', owner)
+          .in('category_id', categoryIds)
+        const categories = await client
+          .from('categories')
+          .delete()
+          .eq('user_id', owner)
+          .in('id', categoryIds)
+        assert.ok(
+          !transactions.error && !categories.error,
+          'Dashboard test record cleanup failed.',
+        )
+        console.log(
+          'Synthetic verification records removed; demo data preserved.',
+        )
+      }
+      if (Object.keys(accountIds).length) {
+        const deleted = await client
+          .from('accounts')
+          .delete()
+          .eq('user_id', owner)
+          .in('id', Object.values(accountIds))
+        assert.ok(!deleted.error, 'Test account cleanup failed.')
+      }
     }
   } finally {
     await client?.auth.signOut({ scope: 'local' })

@@ -1,4 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { savingsPeriodFixture } from './savings-period-fixture'
+import type { SavingsPeriodSelection } from '@/features/finances/savings-period-domain'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
@@ -12,6 +14,16 @@ import {
 } from '@/features/dashboard/dashboard-domain'
 
 const load = vi.hoisted(() => vi.fn())
+const loadSavings = vi.hoisted(() => vi.fn())
+vi.mock('@/features/finances/savings-period-data', () => ({
+  savingsPeriodKey: (owner: string, selection: unknown) => [
+    'transactions',
+    owner,
+    'savings-period',
+    selection,
+  ],
+  loadSavingsPeriod: loadSavings,
+}))
 vi.mock('@/features/dashboard/dashboard-data', () => ({
   loadDashboard: load,
   dashboardKey: (owner: string, range: unknown) => [
@@ -89,6 +101,10 @@ function show() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  loadSavings.mockImplementation(
+    async (_owner: string, selection: SavingsPeriodSelection) =>
+      savingsPeriodFixture(selection),
+  )
   load.mockResolvedValue(snapshot)
 })
 
@@ -108,6 +124,18 @@ describe('Dashboard view', () => {
       presetRange('this-month'),
       expect.any(AbortSignal),
     )
+    const savings = await screen.findByRole('region', {
+      name: 'Savings activity',
+    })
+    expect(await within(savings).findByText('USD 300.00')).toBeInTheDocument()
+    expect(within(savings).getByText('USD 700.00')).toBeInTheDocument()
+    expect(within(savings).getAllByText('USD 200.00')).toHaveLength(2)
+    expect(within(savings).getByText('NIO 7.00')).toBeInTheDocument()
+    expect(loadSavings).toHaveBeenCalledWith(
+      'owner-a',
+      { range: presetRange('this-month'), previous: null, granularity: null },
+      expect.any(AbortSignal),
+    )
   })
   it('changes periods, validates custom dates and uses the reporting currency', async () => {
     const user = userEvent.setup()
@@ -121,6 +149,13 @@ describe('Dashboard view', () => {
       expect(load).toHaveBeenLastCalledWith(
         'owner-a',
         presetRange('last-month'),
+        expect.any(AbortSignal),
+      ),
+    )
+    await waitFor(() =>
+      expect(loadSavings).toHaveBeenLastCalledWith(
+        'owner-a',
+        { range: presetRange('last-month'), previous: null, granularity: null },
         expect.any(AbortSignal),
       ),
     )
@@ -149,6 +184,17 @@ describe('Dashboard view', () => {
     expect(
       await screen.findByRole('region', { name: 'Selected chart currency' }),
     ).toHaveTextContent('USD')
+    await waitFor(() =>
+      expect(loadSavings).toHaveBeenLastCalledWith(
+        'owner-a',
+        {
+          range: { from: '2026-12-02', to: '2026-12-31' },
+          previous: null,
+          granularity: null,
+        },
+        expect.any(AbortSignal),
+      ),
+    )
   })
   it('displays an error and retries the dashboard request', async () => {
     const user = userEvent.setup()
@@ -159,5 +205,17 @@ describe('Dashboard view', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('Demo purchase')).toBeInTheDocument()
+  })
+  it('leaves native-currency savings available when exchange rates are missing', async () => {
+    load.mockRejectedValue(new Error('Set an exchange rate in Settings.'))
+    show()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Set an exchange rate in Settings.',
+    )
+    expect(
+      await within(
+        screen.getByRole('region', { name: 'Savings activity' }),
+      ).findByText('USD 700.00'),
+    ).toBeInTheDocument()
   })
 })

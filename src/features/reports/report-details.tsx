@@ -122,7 +122,7 @@ export function ComparisonTable({
                     scope="row"
                     className="px-3 py-3 text-left font-medium whitespace-nowrap"
                   >
-                    {t('Savings rate')}
+                    {t('Cash flow savings rate')}
                   </th>
                   <td className={cellClass}>
                     {savingsRate(current, language) ?? t('N/A')}
@@ -153,7 +153,7 @@ export function ComparisonTable({
           </div>
           <p className="text-xs text-muted-foreground">
             {t(
-              'Percentage changes for income and expenses require a positive previous total. Savings rate change is expressed in percentage points (pp).',
+              'Percentage changes for income and expenses require a positive previous total. The cash flow savings rate change is expressed in percentage points (pp).',
             )}
           </p>
         </>
@@ -195,7 +195,7 @@ export function TrendTable({ report }: { report: ReportSnapshot }) {
                     'Income',
                     'Expenses',
                     'Net balance',
-                    'Savings rate',
+                    'Cash flow savings rate',
                     'Transactions',
                   ] as const
                 ).map((label) => (

@@ -114,6 +114,12 @@ function TransactionManager({ owner }: { owner: string }) {
         {!busy && (
           <div className="flex flex-wrap gap-2">
             <Link
+              to="/finances/savings?operation=contribution"
+              className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
+            >
+              {t('Save money')}
+            </Link>
+            <Link
               to="/transactions/categories"
               className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
             >
@@ -267,6 +273,9 @@ function TransactionManager({ owner }: { owner: string }) {
                       {date(transaction.transaction_date)} ·{' '}
                       <span>{kindLabel(transaction.kind)}</span>
                       <span> · {account?.name ?? t('Unassigned')}</span>
+                      {transaction.from_savings && (
+                        <span> · {t('Paid from savings')}</span>
+                      )}
                     </p>
                   </div>
                   <p

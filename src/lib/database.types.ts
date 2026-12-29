@@ -43,6 +43,21 @@ export type SavingsGoal = Owned & {
   saved_minor: number
   target_date: string | null
 }
+export type SavingsMovement = Owned & {
+  kind: 'contribution' | 'withdrawal'
+  from_account_id: string
+  to_account_id: string
+  goal_id: string | null
+  currency: Currency
+  amount_minor: number
+  movement_date: string
+  description: string
+}
+export type SavingsAllocation = {
+  account_id: string
+  goal_id: string | null
+  reserved: string
+}
 
 type Relationship<
   Name extends string,
@@ -93,6 +108,8 @@ type Transaction = {
   recurring_id: string | null
   recurring_due_date: string | null
   exchange_rate: number | null
+  from_savings: boolean
+  savings_goal_id: string | null
 }
 
 export type Database = {
@@ -123,6 +140,8 @@ export type Database = {
           | 'recurring_id'
           | 'recurring_due_date'
           | 'exchange_rate'
+          | 'from_savings'
+          | 'savings_goal_id'
         > &
           Partial<
             Pick<
@@ -135,6 +154,8 @@ export type Database = {
               | 'recurring_id'
               | 'recurring_due_date'
               | 'exchange_rate'
+              | 'from_savings'
+              | 'savings_goal_id'
             >
           >
         Update: Partial<Transaction>
@@ -157,6 +178,12 @@ export type Database = {
             ['user_id', 'recurring_id'],
             'recurring_transactions',
             ['user_id', 'id']
+          >,
+          Relationship<
+            'transactions_savings_goal_fk',
+            ['user_id', 'savings_goal_id', 'currency'],
+            'savings_goals',
+            ['user_id', 'id', 'currency']
           >,
         ]
       }
@@ -207,8 +234,44 @@ export type Database = {
         ]
       >
       savings_goals: PrivateTable<SavingsGoal>
+      savings_movements: PrivateTable<
+        SavingsMovement,
+        [
+          Relationship<
+            'savings_movements_user_id_from_account_id_currency_fkey',
+            ['user_id', 'from_account_id', 'currency'],
+            'accounts',
+            ['user_id', 'id', 'currency']
+          >,
+          Relationship<
+            'savings_movements_user_id_to_account_id_currency_fkey',
+            ['user_id', 'to_account_id', 'currency'],
+            'accounts',
+            ['user_id', 'id', 'currency']
+          >,
+          Relationship<
+            'savings_movements_user_id_goal_id_currency_fkey',
+            ['user_id', 'goal_id', 'currency'],
+            'savings_goals',
+            ['user_id', 'id', 'currency']
+          >,
+        ]
+      >
     }
-    Views: Record<never, never>
+    Views: {
+      account_activity: {
+        Row: {
+          user_id: string
+          account_id: string
+          activity_date: string
+          goal_id: string | null
+          total_delta: number
+          reserved_delta: number
+          contribution_source: boolean
+        }
+        Relationships: []
+      }
+    }
     Functions: {
       save_currency_preferences: {
         Args: { p_owner: string; p_currency: Currency; p_rate: number }
@@ -232,6 +295,21 @@ export type Database = {
       }
       account_balances: {
         Args: { p_owner: string; p_to: string }
+        Returns: unknown
+      }
+      savings_snapshot: {
+        Args: { p_owner: string; p_to: string }
+        Returns: unknown
+      }
+      savings_period_snapshot: {
+        Args: {
+          p_owner: string
+          p_from: string | null
+          p_to: string
+          p_previous_from?: string | null
+          p_previous_to?: string | null
+          p_granularity?: 'month' | 'year' | null
+        }
         Returns: unknown
       }
       budget_snapshot: {

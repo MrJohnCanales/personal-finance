@@ -1,4 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { savingsPeriodFixture } from './savings-period-fixture'
+import type { SavingsPeriodSelection } from '@/features/finances/savings-period-domain'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
@@ -8,12 +10,23 @@ import { AuthContext } from '@/features/auth/auth-context'
 import { LocaleProvider } from '@/app/locale-provider'
 import { ReportsPage } from '@/features/reports/reports-page'
 import { presetRange } from '@/lib/financial-period'
-import type {
-  ReportSnapshot,
-  ReportSelection,
+import {
+  previousRange,
+  type ReportSnapshot,
+  type ReportSelection,
 } from '@/features/reports/report-domain'
 
 const load = vi.hoisted(() => vi.fn())
+const loadSavings = vi.hoisted(() => vi.fn())
+vi.mock('@/features/finances/savings-period-data', () => ({
+  savingsPeriodKey: (owner: string, selection: unknown) => [
+    'transactions',
+    owner,
+    'savings-period',
+    selection,
+  ],
+  loadSavingsPeriod: loadSavings,
+}))
 vi.mock('@/features/reports/report-data', () => ({
   loadReport: load,
   reportKey: (owner: string, selection: unknown) => [
@@ -101,6 +114,10 @@ function show() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  loadSavings.mockImplementation(
+    async (_owner: string, selection: SavingsPeriodSelection) =>
+      savingsPeriodFixture(selection),
+  )
   load.mockImplementation(
     async (_owner: string, selection: ReportSelection) => ({
       ...snapshot,
@@ -126,6 +143,15 @@ describe('Reports view', () => {
     expect(
       screen.getAllByText('USD 180,143,985,094,819.82').length,
     ).toBeGreaterThan(0)
+    const savings = await screen.findByRole('region', {
+      name: 'Actividad de ahorros',
+    })
+    expect(
+      await within(savings).findByRole('heading', {
+        name: 'Detalles mensuales de ahorros',
+      }),
+    ).toBeInTheDocument()
+    expect(within(savings).getAllByText('USD 200.00').length).toBeGreaterThan(0)
   })
   it('renders exact summaries, comparison, category shares and report details', async () => {
     show()
@@ -151,6 +177,31 @@ describe('Reports view', () => {
       },
       expect.any(AbortSignal),
     )
+    const savings = await screen.findByRole('region', {
+      name: 'Savings activity',
+    })
+    expect(
+      await within(savings).findByRole('heading', {
+        name: 'Savings period comparison',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(savings).getByRole('region', {
+        name: 'Savings period comparison (USD)',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(savings).getByRole('region', { name: 'Savings trend' }),
+    ).toBeInTheDocument()
+    expect(loadSavings).toHaveBeenCalledWith(
+      'owner-a',
+      {
+        range: presetRange('this-month'),
+        previous: previousRange(presetRange('this-month'), 'this-month'),
+        granularity: 'month',
+      },
+      expect.any(AbortSignal),
+    )
   })
   it('switches currency and trend grouping and controls period comparison', async () => {
     const user = userEvent.setup()
@@ -164,6 +215,7 @@ describe('Reports view', () => {
         expect.any(AbortSignal),
       ),
     )
+    expect(loadSavings).toHaveBeenCalledTimes(1)
     await user.selectOptions(screen.getByLabelText('Trend grouping'), 'year')
     await waitFor(() =>
       expect(load).toHaveBeenLastCalledWith(
@@ -175,12 +227,22 @@ describe('Reports view', () => {
     expect(
       await screen.findByRole('heading', { name: 'Yearly report details' }),
     ).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Yearly savings details' }),
+    ).toBeInTheDocument()
     await user.selectOptions(screen.getByLabelText('Report period'), 'all-time')
     expect(
       await screen.findByText(
         'Choose a bounded date range to compare it with a previous period.',
       ),
     ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(loadSavings).toHaveBeenLastCalledWith(
+        'owner-a',
+        { range: presetRange('all-time'), previous: null, granularity: 'year' },
+        expect.any(AbortSignal),
+      ),
+    )
     await user.selectOptions(screen.getByLabelText('Report period'), 'custom')
     await user.clear(screen.getByLabelText('From date'))
     await user.type(screen.getByLabelText('From date'), '2026-11-01')

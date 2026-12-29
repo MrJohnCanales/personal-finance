@@ -18,6 +18,7 @@ import {
   type ReportSnapshot,
 } from './report-domain'
 import { loadReport, reportKey } from './report-data'
+import { SavingsPeriodPanel } from '@/features/finances/savings-period-panel'
 import {
   CategoryBreakdown,
   ComparisonTable,
@@ -53,7 +54,7 @@ function ReportSummary({ report }: { report: ReportSnapshot }) {
       color: BigInt(current.net) < 0n ? 'text-destructive' : 'text-primary',
     },
     {
-      label: t('Savings rate'),
+      label: t('Cash flow savings rate'),
       value: savingsRate(current, language) ?? 'N/A',
       icon: Percent,
       color: 'text-primary',
@@ -81,7 +82,7 @@ function ReportSummary({ report }: { report: ReportSnapshot }) {
       <p className="text-xs text-muted-foreground">
         {count(current.count, true)}.{' '}
         {t(
-          'Savings rate is period net balance divided by income; it is unavailable when income is zero.',
+          'Cash flow savings rate is period net balance divided by income. It is unavailable when income is zero.',
         )}
       </p>
     </div>
@@ -199,6 +200,16 @@ function Reports({ owner }: { owner: string }) {
           </p>
           <ReportSummary report={query.data} />
           <ComparisonTable report={query.data} previousRange={comparison} />
+        </>
+      )}
+      <SavingsPeriodPanel
+        owner={owner}
+        range={selection.range}
+        previous={comparison}
+        granularity={selection.granularity}
+      />
+      {query.isSuccess && (
+        <>
           <Suspense
             fallback={<Card role="status">{t('Loading report chart...')}</Card>}
           >
