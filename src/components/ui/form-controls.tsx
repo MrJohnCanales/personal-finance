@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { CheckCircle2 } from 'lucide-react'
 
 export const inputClass =
-  'min-h-11 w-full min-w-0 rounded-lg border border-input bg-card px-3 py-2 text-base sm:text-sm transition-colors focus:border-primary disabled:opacity-50'
+  'min-h-12 w-full min-w-0 rounded-xl border border-input bg-card px-3 py-2 text-base sm:text-sm transition-colors focus:border-primary aria-invalid:border-destructive disabled:opacity-50'
 
 export function Button({
   className,
@@ -22,7 +22,7 @@ export function Button({
     <button
       type="button"
       className={cn(
-        'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-[background-color,color,box-shadow,transform] motion-safe:active:scale-[0.98] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'primary'
           ? 'bg-primary text-primary-foreground shadow-sm hover:opacity-90'
           : 'border border-border hover:bg-muted',
@@ -37,31 +37,41 @@ export function Button({
 export function Field({
   label,
   error,
+  hideLabel = false,
   children,
 }: {
   label: string
   error?: string
+  hideLabel?: boolean
   children: ReactElement<{
+    id?: string
     'aria-invalid'?: boolean
     'aria-describedby'?: string
   }>
 }) {
   const errorId = useId()
+  const fieldId = children.props.id ?? `${errorId}-field`
   const { validation } = useLocale()
   return (
-    <div className="min-w-0 space-y-1.5 text-sm font-medium">
-      <label className="block space-y-1.5">
-        <span>{label}</span>
-        {cloneElement(children, {
-          'aria-invalid': Boolean(error),
-          'aria-describedby': error ? errorId : undefined,
-        })}
+    <div
+      className={cn('min-w-0 text-sm font-medium', !hideLabel && 'space-y-1.5')}
+    >
+      <label htmlFor={fieldId} className={hideLabel ? 'sr-only' : 'block'}>
+        {label}
       </label>
+      {cloneElement(children, {
+        id: fieldId,
+        'aria-invalid': Boolean(error),
+        'aria-describedby': error ? errorId : undefined,
+      })}
       {error && (
         <span
           id={errorId}
           role="alert"
-          className="block text-xs text-destructive"
+          className={cn(
+            'block text-xs text-destructive',
+            hideLabel && 'mt-1.5',
+          )}
         >
           {validation(error)}
         </span>
@@ -81,7 +91,7 @@ export function ErrorNotice({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 p-3 text-sm text-destructive"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
     >
       {error(message)}
       {retry && <Button onClick={retry}>{t('Retry')}</Button>}
@@ -93,7 +103,7 @@ export function SuccessNotice({ message }: { message: string }) {
   return (
     <p
       role="status"
-      className="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-4 py-3 text-sm font-semibold text-primary"
+      className="feedback-enter flex items-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-4 py-3 text-sm font-semibold text-primary"
     >
       <CheckCircle2 size={19} className="shrink-0" aria-hidden="true" />{' '}
       {message}

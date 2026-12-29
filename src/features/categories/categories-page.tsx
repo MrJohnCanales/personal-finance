@@ -1,10 +1,12 @@
 import { useLocale } from '@/app/locale-context'
+import { useRecordUndo } from '@/app/use-record-undo'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { Plus, Pencil, Trash2, ArrowLeft } from 'lucide-react'
 import { useAuth } from '@/features/auth/auth-context'
 import { Card } from '@/components/ui/card'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import {
   Button,
   ErrorNotice,
@@ -25,6 +27,7 @@ import { CategoryForm } from './category-form'
 function CategoryManager({ owner }: { owner: string }) {
   const { t, number } = useLocale()
   const queryClient = useQueryClient()
+  const { scheduleDelete } = useRecordUndo(owner)
   const categories = useQuery({
     queryKey: categoryKey(owner),
     queryFn: ({ signal }) => listCategories(owner, signal),
@@ -51,10 +54,7 @@ function CategoryManager({ owner }: { owner: string }) {
         <ArrowLeft size={18} aria-hidden="true" /> {t('Transactions')}
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageHeading
-          title={t('Categories')}
-          description={t('Organize your income and expenses.')}
-        />
+        <PageHeading title={t('Categories')} />
         <Button
           variant="primary"
           onClick={() => {
@@ -102,7 +102,13 @@ function CategoryManager({ owner }: { owner: string }) {
             <Button
               disabled={remove.isPending}
               variant="danger"
-              onClick={() => remove.mutate(deleting.id)}
+              onClick={() => {
+                const scheduled = scheduleDelete('categories', deleting, () =>
+                  deleteCategory(owner, deleting.id, deleting),
+                )
+                if (scheduled === undefined) remove.mutate(deleting.id)
+                else if (scheduled) setDeleting(null)
+              }}
             >
               {remove.isPending ? t('Deleting...') : t('Confirm delete')}
             </Button>
@@ -110,7 +116,7 @@ function CategoryManager({ owner }: { owner: string }) {
         </Card>
       )}
       {categories.isPending ? (
-        <Card role="status">{t('Loading categories...')}</Card>
+        <LoadingSkeleton label={t('Loading categories...')} kind="list" />
       ) : categories.isError ? (
         <ErrorNotice
           message={categories.error.message}
@@ -163,6 +169,7 @@ function CategoryManager({ owner }: { owner: string }) {
                             })}
                             disabled={editing !== null || deleting !== null}
                             onClick={() => {
+                              setNotice(null)
                               remove.reset()
                               setDeleting(category)
                             }}

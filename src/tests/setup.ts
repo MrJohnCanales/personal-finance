@@ -12,6 +12,18 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 })
 
+// jsdom exposes dialog elements without implementing the browser's top layer.
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+}
+if (!HTMLDialogElement.prototype.close) {
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+}
+
 afterEach(() => {
   cleanup()
   localStorage.clear()

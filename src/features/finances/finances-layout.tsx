@@ -19,13 +19,10 @@ export function FinancesLayout() {
   if (!session) return null
   return (
     <div className="space-y-5">
-      <PageHeading
-        title={t('Finances')}
-        description={t('Manage accounts, spending plans and financial goals.')}
-      />
+      <PageHeading title={t('Finances')} />
       <nav
         aria-label={t('Finance sections')}
-        className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm lg:grid-cols-4"
+        className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/50 p-1 lg:grid-cols-4"
       >
         {sections.map(({ to, label, icon: Icon }) => (
           <NavLink
@@ -33,9 +30,9 @@ export function FinancesLayout() {
             to={to}
             className={({ isActive }) =>
               cn(
-                'flex min-h-14 min-w-0 items-center gap-2 rounded-xl px-2.5 py-2.5 text-sm font-semibold transition-colors hover:bg-muted sm:px-3',
+                'flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-semibold transition-colors hover:bg-muted sm:px-3',
                 isActive
-                  ? 'bg-primary/10 text-primary'
+                  ? 'bg-card text-primary shadow-xs'
                   : 'text-muted-foreground',
               )
             }

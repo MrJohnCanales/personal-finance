@@ -39,7 +39,7 @@ export function GoalForm({
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<GoalValues>({
     resolver: zodResolver(goalSchema(language)),
     defaultValues: {
@@ -51,6 +51,7 @@ export function GoalForm({
   })
   return (
     <FormCard
+      dirty={isDirty}
       title={record ? 'Edit savings goal' : 'New savings goal'}
       onSubmit={handleSubmit(onSave)}
       onCancel={onCancel}
@@ -109,7 +110,7 @@ export function SavingsGoals({
   onDelete: (goal: SavingsGoal) => void
   onContribute: (goal: SavingsGoal) => void
 }) {
-  const { t, money, date, language } = useLocale()
+  const { t, money, date, language, conceal, privateAmounts } = useLocale()
   if (!goals.length)
     return (
       <EmptyRecords
@@ -142,21 +143,23 @@ export function SavingsGoals({
                 {t('Saved')} {money(saved, goal.currency)}
               </p>
               <p className="text-sm text-muted-foreground break-all">
-                {money(target, goal.currency)}
+                {t('Target amount')} {money(target, goal.currency)}
               </p>
             </div>
-            <div
-              aria-hidden="true"
-              className="h-2 rounded-full bg-muted overflow-hidden"
-            >
+            {!privateAmounts && (
               <div
-                className="h-full rounded-full bg-primary"
-                style={{ width: progressWidth(saved, target) }}
-              />
-            </div>
+                aria-hidden="true"
+                className="h-2 rounded-full bg-muted overflow-hidden"
+              >
+                <div
+                  className="h-full rounded-full bg-primary"
+                  style={{ width: progressWidth(saved, target) }}
+                />
+              </div>
+            )}
             <div className="flex flex-wrap justify-between gap-2 text-sm">
               <p className="text-primary font-semibold">
-                {formatPercent(saved, target, language)}
+                {conceal(formatPercent(saved, target, language) ?? '0.00%')}
               </p>
               <p className="text-muted-foreground">
                 {saved >= target

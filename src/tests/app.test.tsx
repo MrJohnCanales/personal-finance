@@ -1,10 +1,11 @@
 import { savingsPeriodFixture } from './savings-period-fixture'
 import type { SavingsPeriodSelection } from '@/features/finances/savings-period-domain'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import App from '@/App'
+import { createAppRouter } from '@/app/router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/features/auth/auth-provider'
 
@@ -63,6 +64,25 @@ vi.mock('@/features/finances/finance-data', () => ({
     'finance',
     table,
   ],
+  spendingKey: (owner: string, month: string) => [
+    'transactions',
+    owner,
+    'finance',
+    'budgets',
+    'spending',
+    month,
+  ],
+  savingsSnapshotKey: (owner: string, today: string) => [
+    'transactions',
+    owner,
+    'finance',
+    'savings_movements',
+    'snapshot',
+    today,
+  ],
+  listFinance: async () => [],
+  loadSpending: async () => [],
+  loadSavingsSnapshot: async () => [],
   ...finance,
 }))
 
@@ -148,6 +168,17 @@ const firstAccount = {
   opening_balance_minor: 0,
 }
 
+const routers: ReturnType<typeof createAppRouter>[] = []
+function renderApp() {
+  const router = createAppRouter()
+  routers.push(router)
+  return render(<App router={router} />)
+}
+
+afterEach(() => {
+  for (const router of routers.splice(0)) router.dispose()
+})
+
 beforeEach(() => {
   vi.clearAllMocks()
   finance.listAccounts.mockResolvedValue([firstAccount])
@@ -171,6 +202,81 @@ beforeEach(() => {
 })
 
 describe('Application and authentication', () => {
+  it('conceals displayed amounts across page navigation and restores visibility', async () => {
+    auth.session = session
+    const user = userEvent.setup()
+    renderApp()
+    await screen.findAllByText('Available balance')
+    const hide = screen.getByRole('button', { name: 'Hide financial amounts' })
+    await user.click(hide)
+    expect(
+      screen.getByRole('button', { name: 'Show financial amounts' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getAllByText('USD ••••').length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('link', { name: 'Reports' }))
+    expect(
+      await screen.findByText('Financial charts are hidden in privacy mode.'),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: 'Show financial amounts' }),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Hide financial amounts' }),
+    ).toHaveAttribute('aria-pressed', 'false')
+    expect(
+      screen.queryByText('Financial charts are hidden in privacy mode.'),
+    ).not.toBeInTheDocument()
+  })
+  it('opens the mobile quick-action sheet and a dedicated income editor', async () => {
+    auth.session = session
+    const user = userEvent.setup()
+    renderApp()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    await user.click(screen.getByRole('button', { name: 'Quick actions' }))
+    const menu = screen.getByRole('dialog', { name: 'Quick actions' })
+    await user.click(within(menu).getByRole('link', { name: 'Record income' }))
+    const editor = await screen.findByRole('dialog', {
+      name: 'New transaction',
+    })
+    expect(within(editor).getByRole('radio', { name: 'Income' })).toBeChecked()
+    expect(
+      screen.queryByRole('dialog', { name: 'Quick actions' }),
+    ).not.toBeInTheDocument()
+    await user.click(
+      within(editor).getByRole('button', { name: 'Close transaction' }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'New transaction' }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+  it('keeps a dirty transaction draft when navigation is cancelled', async () => {
+    auth.session = session
+    window.history.replaceState(null, '', '/transactions?new=1')
+    const user = userEvent.setup()
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true)
+    try {
+      renderApp()
+      const amount = await screen.findByLabelText('Amount')
+      await user.type(amount, '12.50')
+      await user.click(screen.getByRole('link', { name: 'Reports' }))
+      await waitFor(() =>
+        expect(confirm).toHaveBeenCalledWith('Discard unsaved changes?'),
+      )
+      expect(amount).toHaveValue('12.50')
+      await user.click(screen.getByRole('link', { name: 'Reports' }))
+      expect(
+        await screen.findByRole('heading', { name: 'Reports' }),
+      ).toBeInTheDocument()
+      expect(confirm).toHaveBeenCalledTimes(2)
+    } finally {
+      confirm.mockRestore()
+    }
+  })
   it('requires first-account setup before opening a protected page', async () => {
     auth.session = session
     window.history.replaceState(null, '', '/transactions?new=1')
@@ -178,7 +284,7 @@ describe('Application and authentication', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValue([firstAccount])
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
     await screen.findByRole('heading', {
       name: 'Set up your first financial account',
     })
@@ -205,7 +311,7 @@ describe('Application and authentication', () => {
   })
   it('switches language before sign-in and retains Spanish across routes, refresh and sign-out', async () => {
     const user = userEvent.setup()
-    const view = render(<App />)
+    const view = renderApp()
     await screen.findByRole('heading', { name: 'Sign in' })
     await user.selectOptions(screen.getByLabelText('Language'), 'es')
     expect(
@@ -234,7 +340,7 @@ describe('Application and authentication', () => {
     }
     expect(localStorage.getItem('personal-finance-language')).toBe('es')
     view.unmount()
-    render(<App />)
+    renderApp()
     expect(
       await screen.findByRole('heading', { name: 'Ajustes' }),
     ).toBeInTheDocument()
@@ -254,7 +360,7 @@ describe('Application and authentication', () => {
       '/auth/confirm#token_hash=test-hash&type=invite&lang=es',
     )
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
     expect(
       await screen.findByRole('heading', { name: 'Aceptar invitación' }),
     ).toBeInTheDocument()
@@ -273,7 +379,7 @@ describe('Application and authentication', () => {
   it('redirects anonymous users and signs in with validated credentials', async () => {
     window.history.replaceState(null, '', '/transactions')
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
     expect(
       await screen.findByRole('heading', { name: 'Sign in' }),
     ).toBeInTheDocument()
@@ -298,7 +404,7 @@ describe('Application and authentication', () => {
   it('restores a session, navigates and signs out', async () => {
     auth.session = session
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
     expect(
       await screen.findByRole('heading', { name: 'Dashboard' }),
     ).toBeInTheDocument()
@@ -317,11 +423,11 @@ describe('Application and authentication', () => {
     auth.session = session
     window.history.replaceState(null, '', '/settings')
     const user = userEvent.setup()
-    const view = render(<App />)
+    const view = renderApp()
     await user.click(await screen.findByRole('radio', { name: 'Dark' }))
     expect(document.documentElement).toHaveClass('dark')
     view.unmount()
-    render(<App />)
+    renderApp()
     expect(await screen.findByRole('radio', { name: 'Dark' })).toBeChecked()
     await user.click(screen.getByRole('radio', { name: 'System' }))
     expect(localStorage.getItem('personal-finance-theme')).toBe('system')
@@ -334,7 +440,7 @@ describe('Application and authentication', () => {
       '/auth/confirm#token_hash=test-hash&type=invite',
     )
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
     expect(auth.verifyOtp).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     expect(
@@ -361,7 +467,7 @@ describe('Application and authentication', () => {
 
   it('requests recovery with a generic confirmation', async () => {
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
     await user.click(
       await screen.findByRole('link', { name: 'Forgot password?' }),
     )
@@ -383,7 +489,7 @@ describe('Application and authentication', () => {
       '/auth/confirm#token_hash=recovery-hash&type=recovery',
     )
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
     expect(auth.verifyOtp).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     expect(
@@ -412,7 +518,7 @@ describe('Application and authentication', () => {
     )
     auth.verifyOtp.mockResolvedValueOnce({ error: { code: 'otp_expired' } })
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'invalid or expired',
@@ -423,7 +529,7 @@ describe('Application and authentication', () => {
 
   it('removes protected content after an external sign-out', async () => {
     auth.session = session
-    render(<App />)
+    renderApp()
     await screen.findByRole('heading', { name: 'Dashboard' })
     act(() => emit('SIGNED_OUT', null))
     await waitFor(() =>
@@ -461,7 +567,7 @@ describe('Application and authentication', () => {
 
   it('handles unknown routes', () => {
     window.history.replaceState(null, '', '/missing')
-    render(<App />)
+    renderApp()
     expect(
       screen.getByRole('heading', { name: 'Page not found' }),
     ).toBeInTheDocument()

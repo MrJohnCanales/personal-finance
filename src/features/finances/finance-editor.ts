@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { transactionKey } from '@/features/transactions/transaction-data'
 import { deleteFinance } from './finance-data'
+import { useRecordUndo } from '@/app/use-record-undo'
+import type { RegisterUndo } from '@/app/undo-context'
 
 type FinanceTable =
   | 'accounts'
@@ -14,10 +16,11 @@ type FinanceTable =
 export function useFinanceEditor<Row extends { id: string }, Values>(
   owner: string,
   table: FinanceTable,
-  save: (values: Values, record?: Row) => Promise<unknown>,
+  save: (values: Values, record?: Row, undo?: RegisterUndo) => Promise<unknown>,
   initialEditing: Row | 'new' | null = null,
 ) {
   const queryClient = useQueryClient()
+  const { register, scheduleDelete } = useRecordUndo(owner)
   const [editing, setEditing] = useState<Row | 'new' | null>(initialEditing)
   const [deleting, setDeleting] = useState<Row | null>(null)
   const [feedback, setFeedback] = useState<
@@ -27,7 +30,11 @@ export function useFinanceEditor<Row extends { id: string }, Values>(
     queryClient.invalidateQueries({ queryKey: transactionKey(owner) })
   const mutation = useMutation({
     mutationFn: (values: Values) =>
-      save(values, editing && editing !== 'new' ? editing : undefined),
+      save(
+        values,
+        editing && editing !== 'new' ? editing : undefined,
+        editing && editing !== 'new' ? register : undefined,
+      ),
     onSuccess: async () => {
       await refresh()
       setEditing(null)
@@ -49,6 +56,14 @@ export function useFinanceEditor<Row extends { id: string }, Values>(
     clearFeedback: () => setFeedback(null),
     mutation,
     removal,
+    confirmDelete: () => {
+      if (!deleting) return
+      const scheduled = scheduleDelete(table, deleting, () =>
+        deleteFinance(owner, table, deleting.id, deleting),
+      )
+      if (scheduled === undefined) removal.mutate(deleting.id)
+      else if (scheduled) setDeleting(null)
+    },
     add: () => {
       setFeedback(null)
       mutation.reset()

@@ -190,3 +190,14 @@ export function progressWidth(value: bigint, target: bigint) {
   const capped = value < 0n ? 0n : value > target ? target : value
   return target > 0n ? `${Number((capped * 10000n) / target) / 100}%` : '0%'
 }
+
+export function compareBudgetUsage(
+  left: { spent: string | undefined; limit: bigint },
+  right: { spent: string | undefined; limit: bigint },
+) {
+  if (left.spent === undefined) return right.spent === undefined ? 0 : 1
+  if (right.spent === undefined) return -1
+  const difference =
+    BigInt(right.spent) * left.limit - BigInt(left.spent) * right.limit
+  return difference > 0n ? 1 : difference < 0n ? -1 : 0
+}

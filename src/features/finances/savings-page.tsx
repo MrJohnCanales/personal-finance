@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useOutletContext, useSearchParams } from 'react-router'
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  PiggyBank,
-  ShoppingBag,
-} from 'lucide-react'
+import { useLocation, useOutletContext, useSearchParams } from 'react-router'
+import { PiggyBank } from 'lucide-react'
 import { useLocale } from '@/app/locale-context'
+import { useRecordUndo } from '@/app/use-record-undo'
 import { Card } from '@/components/ui/card'
+import { DetailSection } from '@/components/ui/detail-section'
 import { Button, ErrorNotice } from '@/components/ui/form-controls'
 import { TransactionForm } from '@/features/transactions/transaction-form'
 import {
@@ -57,9 +54,23 @@ type HistoryRow =
 const historyPageSize = 20
 
 export function SavingsPage() {
+  const state: unknown = useLocation().state
+  const shortcut =
+    state &&
+    typeof state === 'object' &&
+    'savingsShortcut' in state &&
+    typeof state.savingsShortcut === 'string'
+      ? state.savingsShortcut
+      : 'default'
+  return <SavingsManager key={shortcut} />
+}
+
+function SavingsManager() {
   const owner = useOutletContext<string>()
+  const location = useLocation()
   const { t, money, date, number } = useLocale()
   const queryClient = useQueryClient()
+  const { scheduleDelete } = useRecordUndo(owner)
   const today = localToday()
   const [params, setParams] = useSearchParams()
   const initialOperation = params.get('operation')
@@ -115,7 +126,13 @@ export function SavingsPage() {
   >(
     owner,
     'savings_movements',
-    (values, record) => saveSavingsMovement(owner, values, record?.id),
+    (values, record, undo) =>
+      saveSavingsMovement(
+        owner,
+        values,
+        record?.id,
+        ...(undo ? ([undo] as const) : []),
+      ),
     initialOperation === 'contribution' || initialOperation === 'withdrawal'
       ? 'new'
       : null,
@@ -123,7 +140,8 @@ export function SavingsPage() {
   const goalEditor = useFinanceEditor<SavingsGoal, GoalValues>(
     owner,
     'savings_goals',
-    (values, record) => saveGoal(owner, values, record?.id),
+    (values, record, undo) =>
+      saveGoal(owner, values, record?.id, ...(undo ? ([undo] as const) : [])),
   )
   const removeExpense = useMutation({
     mutationFn: (id: string) => deleteTransaction(owner, id),
@@ -138,9 +156,15 @@ export function SavingsPage() {
       const next = new URLSearchParams(params)
       next.delete('operation')
       next.delete('account')
-      setParams(next, { replace: true })
+      setParams(next, { replace: true, state: location.state })
     }
-  }, [params, setParams, movementEditor.editing, expenseEditing])
+  }, [
+    params,
+    setParams,
+    movementEditor.editing,
+    expenseEditing,
+    location.state,
+  ])
 
   const queries = [
     accounts,
@@ -178,20 +202,12 @@ export function SavingsPage() {
     goalEditor.clearFeedback()
     setExpenseFeedback(null)
   }
-  const startMovement = (
-    kind: SavingsMovementValues['kind'],
-    goal?: SavingsGoal,
-  ) => {
+  const startGoalContribution = (goal: SavingsGoal) => {
     clearFeedback()
-    setMovementKind(kind)
-    setInitialGoal(goal?.id)
+    setMovementKind('contribution')
+    setInitialGoal(goal.id)
     setInitialAccount(undefined)
     movementEditor.add()
-  }
-  const startExpense = () => {
-    clearFeedback()
-    setInitialAccount(undefined)
-    setExpenseEditing('new')
   }
   const accountName = (id: string | null) =>
     accountRows.find((account) => account.id === id)?.name ??
@@ -266,7 +282,7 @@ export function SavingsPage() {
                   <p className="break-all text-2xl font-bold tabular-nums">
                     {money(total, currency)}
                   </p>
-                  <dl className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2 text-sm">
+                  <dl className="grid grid-cols-2 gap-3 border-t border-border pt-3 text-sm">
                     <div>
                       <dt className="text-muted-foreground">
                         {t('General savings')}
@@ -283,7 +299,7 @@ export function SavingsPage() {
                         {money(total - general, currency)}
                       </dd>
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="col-span-2 flex flex-wrap items-baseline justify-between gap-2">
                       <dt className="text-muted-foreground">
                         {t('Available balance')}
                       </dt>
@@ -292,50 +308,36 @@ export function SavingsPage() {
                       </dd>
                     </div>
                   </dl>
-                  <ul className="space-y-2 border-t border-border pt-3 text-sm">
-                    {matching.map((account) => (
-                      <li
-                        key={account.id}
-                        className="flex flex-wrap justify-between gap-2"
-                      >
-                        <span className="min-w-0 break-words">
-                          {account.name}
-                        </span>
-                        <span className="break-all font-medium">
-                          {money(
-                            rows
-                              .filter((row) => row.account_id === account.id)
-                              .reduce(
-                                (sum, row) => sum + BigInt(row.reserved),
-                                0n,
-                              ),
-                            currency,
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <DetailSection
+                    title={`${t('Savings by account')} (${currency})`}
+                  >
+                    <ul className="space-y-2 text-sm">
+                      {matching.map((account) => (
+                        <li
+                          key={account.id}
+                          className="flex flex-wrap justify-between gap-2"
+                        >
+                          <span className="min-w-0 break-words">
+                            {account.name}
+                          </span>
+                          <span className="break-all font-medium">
+                            {money(
+                              rows
+                                .filter((row) => row.account_id === account.id)
+                                .reduce(
+                                  (sum, row) => sum + BigInt(row.reserved),
+                                  0n,
+                                ),
+                              currency,
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </DetailSection>
                 </Card>
               )
             })}
-        </div>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <Button
-            variant="primary"
-            disabled={busy}
-            onClick={() => startMovement('contribution')}
-          >
-            <ArrowDownToLine size={18} aria-hidden="true" />
-            {t('Save money')}
-          </Button>
-          <Button disabled={busy} onClick={() => startMovement('withdrawal')}>
-            <ArrowUpFromLine size={18} aria-hidden="true" />
-            {t('Withdraw savings')}
-          </Button>
-          <Button disabled={busy} onClick={startExpense}>
-            <ShoppingBag size={18} aria-hidden="true" />
-            {t('Pay from savings')}
-          </Button>
         </div>
       </section>
       <RecordFeedback
@@ -370,9 +372,7 @@ export function SavingsPage() {
       {movementEditor.deleting && (
         <DeleteConfirmation
           onCancel={movementEditor.cancel}
-          onConfirm={() =>
-            movementEditor.removal.mutate(movementEditor.deleting!.id)
-          }
+          onConfirm={movementEditor.confirmDelete}
           pending={movementEditor.removal.isPending}
           error={movementEditor.removal.error?.message}
         />
@@ -398,7 +398,17 @@ export function SavingsPage() {
       {expenseDeleting && (
         <DeleteConfirmation
           onCancel={() => setExpenseDeleting(null)}
-          onConfirm={() => removeExpense.mutate(expenseDeleting.id)}
+          onConfirm={() => {
+            const scheduled = scheduleDelete(
+              'transactions',
+              expenseDeleting,
+              () =>
+                deleteTransaction(owner, expenseDeleting.id, expenseDeleting),
+            )
+            if (scheduled === undefined)
+              removeExpense.mutate(expenseDeleting.id)
+            else if (scheduled) setExpenseDeleting(null)
+          }}
           pending={removeExpense.isPending}
           error={removeExpense.error?.message}
         />
@@ -432,7 +442,7 @@ export function SavingsPage() {
         {goalEditor.deleting && (
           <DeleteConfirmation
             onCancel={goalEditor.cancel}
-            onConfirm={() => goalEditor.removal.mutate(goalEditor.deleting!.id)}
+            onConfirm={goalEditor.confirmDelete}
             pending={goalEditor.removal.isPending}
             error={goalEditor.removal.error?.message}
           />
@@ -449,7 +459,7 @@ export function SavingsPage() {
             clearFeedback()
             goalEditor.requestDelete(goal)
           }}
-          onContribute={(goal) => startMovement('contribution', goal)}
+          onContribute={startGoalContribution}
         />
       </section>
 

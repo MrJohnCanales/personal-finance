@@ -4,11 +4,13 @@ A mobile-first personal finance application for managing income, expenses, accou
 
 ## Features
 
-- Record and categorize income and expenses with search, filters and transaction history.
-- View combined monthly income, expenses, net balance, cash flow savings rate and financial trends in USD or NIO. Dashboard and Reports also show savings activity and account balances separately in each original currency.
+- Record and categorize income and expenses with a full-screen mobile transaction editor, desktop side sheet, and fixed save controls. Search, remove active filters, review date-grouped history, duplicate ordinary transactions, and use Save and add another for consecutive entries.
+- View available and reserved account balances first in each original currency, along with monthly income, expenses, recent transactions, budgets closest to their limits, and savings goals. Expand total account balances, savings contributions, recorded transaction balances and financial activity charts when needed. Reports show the main trend and expense breakdown first, with expandable detailed tables and savings activity. Budget cards prioritize remaining or over-budget amounts and sort by the proportion spent.
 - Configure a default NIO-per-USD exchange rate and override it for individual transactions. Historical reports use the rates recorded with those transactions.
 - Manage financial accounts, same-currency transfers, monthly budgets and recurring transactions. Use Finances > Savings to reserve money, withdraw it, pay from savings and manage goals and savings history.
-- Use the application on desktop or mobile, with responsive navigation and accessible form controls.
+- Use the application on desktop or mobile, with one global Add menu for money movements, compact contextual record actions, accessible form controls and unsaved-change protection on financial forms.
+- Personalize the dashboard by showing, hiding and reordering sections. Dashboard layout, optional setup checklist progress and balance privacy preference are stored locally in the browser per account. Privacy mode conceals displayed monetary amounts, financial percentages and charts while leaving active editing fields available. Report category and trend-period links open transaction history in the original source currencies with inclusive date filters. Loading skeletons and reduced-motion-aware feedback keep transitions consistent.
+- Confirmed individual record deletions have a 15-second undo window before the normal owner-scoped delete is executed. Keep the app open until deletion completes, or choose Delete now. Pending deletions are cancelled when the session ends or the app reloads. Ordinary single-record edits can be undone within the same window while the saved record version remains current. A database trigger refreshes each opaque undo version on every write, allowing conditional updates and deletes without exposing financial values in URL filters. Undo remains subject to database validation, and historical backfills and bulk operations have no automatic rollback.
 
 Users must create a financial account before accessing the main application. New and edited transactions and new recurring templates require an account of the same currency. Existing unassigned transactions are preserved and can be reviewed from Finances > Accounts > Review unassigned transactions. Assign historical transactions explicitly, using an opening balance from before the assigned activity to avoid double counting. Existing recurring templates without an account must be assigned before generation can resume. Historical exchange-rate-only backfills remain supported before account assignment.
 
@@ -78,6 +80,8 @@ npm run test:security
 ```
 
 Use `npm run test:watch` for interactive tests and `npm run preview` to preview the production build.
+
+The package configuration overrides Workbox's transitive `glob` dependency to version 14.0.9, bringing in a patched `minimatch` version and addressing the reported glob advisory. Revisit the override when Workbox updates its supported dependency range. Verify dependency changes with `npm audit`, the production build and PWA validation.
 
 ### Database and integration tests
 

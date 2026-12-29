@@ -366,6 +366,24 @@ try {
     '302',
     'Monthly NIO budget excludes USD expense',
   )
+  let budgetUndo
+  await finance.saveBudget(
+    owner,
+    { category_id: expense, currency: 'NIO', month, amount: '10.00' },
+    budget,
+    (operation) => {
+      budgetUndo = operation
+    },
+  )
+  assert.ok(budgetUndo, 'Budget edit offers undo')
+  await budgetUndo.run()
+  assert.equal(
+    (await finance.listFinance(owner, 'budgets', signal)).find(
+      (row) => row.id === budget,
+    )?.limit_minor,
+    500,
+    'Undo restores the exact previous budget limit',
+  )
   await finance.saveBudget(
     owner,
     { category_id: expense, currency: 'NIO', month, amount: '10.00' },

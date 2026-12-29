@@ -5,11 +5,29 @@ import {
   displayAmount,
   filterSchema,
   defaultFilters,
+  filtersFromSearch,
+  filtersToSearch,
   parseMinorUnits,
   transactionSchema,
 } from '@/features/transactions/transaction-domain'
 
 describe('Financial input', () => {
+  it('keeps private description search out of drill-down URLs', () => {
+    const params = filtersToSearch(new URLSearchParams('search=old'), {
+      ...defaultFilters,
+      search: 'private description',
+      kind: 'expense',
+      from: '2026-12-01',
+      to: '2026-12-31',
+    })
+    expect(params.has('search')).toBe(false)
+    expect(filtersFromSearch(params)).toEqual({
+      ...defaultFilters,
+      kind: 'expense',
+      from: '2026-12-01',
+      to: '2026-12-31',
+    })
+  })
   it.each([
     ['0.01', 1],
     ['0.10', 10],

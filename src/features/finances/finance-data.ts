@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { supabase } from '@/lib/supabase'
+import { deleteOwnedRecord, updateWithUndo } from '@/lib/undo-record'
+import type { RegisterUndo } from '@/app/undo-context'
 import type { Database, RecurringTransaction } from '@/lib/database.types'
 import type { Transaction } from '@/features/transactions/transaction-domain'
 import {
@@ -114,14 +116,9 @@ export async function deleteFinance(
   owner: string,
   table: FinanceTable,
   id: string,
+  expected?: object,
 ) {
-  const { error } = await database()
-    .from(table as FinanceTable)
-    .delete()
-    .eq('user_id', owner)
-    .eq('id', id)
-    .select('id')
-    .single()
+  const error = await deleteOwnedRecord(owner, table, id, expected)
   if (table === 'savings_goals' && error?.code === '23503')
     throw new Error('Goals with savings history cannot be deleted.')
   checkError(error, 'Unable to delete financial record.')
@@ -187,12 +184,19 @@ export async function listSavingsExpenses(owner: string, signal: AbortSignal) {
     if (data.length < batch) return rows
   }
 }
-export function saveAccount(owner: string, values: AccountValues, id?: string) {
+export function saveAccount(
+  owner: string,
+  values: AccountValues,
+  id?: string,
+  undo?: RegisterUndo,
+) {
   const { opening, ...fields } = values
   const record: Tables['accounts']['Insert'] = {
     ...fields,
     opening_balance_minor: exactBalance(opening),
   }
+  if (id && undo)
+    return updateWithUndo(owner, 'accounts', id, record, undo, checkError)
   const relation = database().from('accounts')
   return persistedId(
     (id
@@ -207,12 +211,15 @@ export function saveTransfer(
   owner: string,
   values: TransferValues,
   id?: string,
+  undo?: RegisterUndo,
 ) {
   const { amount, ...fields } = values
   const record: Tables['transfers']['Insert'] = {
     ...fields,
     amount_minor: exactAmount(amount),
   }
+  if (id && undo)
+    return updateWithUndo(owner, 'transfers', id, record, undo, checkError)
   const relation = database().from('transfers')
   return persistedId(
     (id
@@ -227,6 +234,7 @@ export function saveSavingsMovement(
   owner: string,
   values: SavingsMovementValues,
   id?: string,
+  undo?: RegisterUndo,
 ) {
   const { amount, goal_id, ...fields } = values
   const record: Tables['savings_movements']['Insert'] = {
@@ -234,6 +242,15 @@ export function saveSavingsMovement(
     goal_id: goal_id || null,
     amount_minor: exactAmount(amount),
   }
+  if (id && undo)
+    return updateWithUndo(
+      owner,
+      'savings_movements',
+      id,
+      record,
+      undo,
+      checkError,
+    )
   const relation = database().from('savings_movements')
   return persistedId(
     (id
@@ -249,14 +266,26 @@ export function saveSavingsExpense(
   owner: string,
   values: SavingsExpenseValues,
   id?: string,
+  undo?: RegisterUndo,
 ) {
   const { goal_id, ...transaction } = values
-  return saveTransaction(owner, transaction, id, {
-    from_savings: true,
-    savings_goal_id: goal_id || null,
-  })
+  return saveTransaction(
+    owner,
+    transaction,
+    id,
+    {
+      from_savings: true,
+      savings_goal_id: goal_id || null,
+    },
+    ...(undo ? ([undo] as const) : []),
+  )
 }
-export function saveBudget(owner: string, values: BudgetValues, id?: string) {
+export function saveBudget(
+  owner: string,
+  values: BudgetValues,
+  id?: string,
+  undo?: RegisterUndo,
+) {
   const { amount, month, ...fields } = values
   const record: Tables['budgets']['Insert'] = {
     ...fields,
@@ -264,6 +293,8 @@ export function saveBudget(owner: string, values: BudgetValues, id?: string) {
     month: month + '-01',
     limit_minor: exactAmount(amount),
   }
+  if (id && undo)
+    return updateWithUndo(owner, 'budgets', id, record, undo, checkError)
   const relation = database().from('budgets')
   return persistedId(
     (id
@@ -278,6 +309,7 @@ export async function saveRecurring(
   owner: string,
   values: RecurringValues,
   template?: RecurringTransaction,
+  undo?: RegisterUndo,
 ) {
   const { amount, account_id, ...fields } = values
   if (!account_id) throw new Error('Select an account.')
@@ -300,6 +332,16 @@ export async function saveRecurring(
         .select('id')
         .single(),
     )
+  if (undo)
+    return updateWithUndo(
+      owner,
+      'recurring_transactions',
+      template.id,
+      record,
+      undo,
+      checkError,
+      template.next_due_date,
+    )
   const { data, error } = await database()
     .from('recurring_transactions')
     .update(record)
@@ -316,7 +358,19 @@ export async function setRecurringActive(
   owner: string,
   id: string,
   active: boolean,
+  undo?: RegisterUndo,
 ) {
+  if (undo) {
+    await updateWithUndo(
+      owner,
+      'recurring_transactions',
+      id,
+      { active },
+      undo,
+      checkError,
+    )
+    return
+  }
   const { error } = await database()
     .from('recurring_transactions')
     .update({ active })
@@ -347,13 +401,20 @@ export async function generateRecurring(
     throw new Error('Unable to generate recurring transactions.')
   return parsed.data
 }
-export function saveGoal(owner: string, values: GoalValues, id?: string) {
+export function saveGoal(
+  owner: string,
+  values: GoalValues,
+  id?: string,
+  undo?: RegisterUndo,
+) {
   const { target, target_date, ...fields } = values
   const record = {
     ...fields,
     target_date: target_date || null,
     target_minor: exactAmount(target),
   }
+  if (id && undo)
+    return updateWithUndo(owner, 'savings_goals', id, record, undo, checkError)
   const relation = database().from('savings_goals')
   return persistedId(
     (id

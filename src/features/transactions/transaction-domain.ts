@@ -86,4 +86,30 @@ export const defaultFilters: Filters = {
   sort: 'newest',
 }
 
+export function filtersFromSearch(params: URLSearchParams): Filters {
+  const values = Object.fromEntries(
+    Object.keys(defaultFilters).map((key) => [
+      key,
+      (key === 'search'
+        ? null
+        : params.get(key === 'kind' ? 'filterKind' : key)) ??
+        defaultFilters[key as keyof Filters],
+    ]),
+  )
+  const parsed = filterSchema.safeParse(values)
+  return parsed.success ? parsed.data : defaultFilters
+}
+
+export function filtersToSearch(params: URLSearchParams, filters: Filters) {
+  const next = new URLSearchParams(params)
+  next.delete('search')
+  for (const key of Object.keys(defaultFilters) as (keyof Filters)[]) {
+    if (key === 'search') continue
+    const parameter = key === 'kind' ? 'filterKind' : key
+    if (filters[key] === defaultFilters[key]) next.delete(parameter)
+    else next.set(parameter, filters[key])
+  }
+  return next
+}
+
 export const pageSize = 20

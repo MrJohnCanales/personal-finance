@@ -1,4 +1,6 @@
 import { useLocale } from '@/app/locale-context'
+import { useUnsavedChanges } from '@/app/unsaved-changes-context'
+import { useRecordUndo } from '@/app/use-record-undo'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -35,10 +37,11 @@ export function CategoryForm({
 }) {
   const { t, kindLabel } = useLocale()
   const queryClient = useQueryClient()
+  const { register: registerUndo } = useRecordUndo(owner)
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<CategoryValues>({
     resolver: zodResolver(categorySchema),
     defaultValues: {
@@ -46,15 +49,22 @@ export function CategoryForm({
       kind: category?.kind ?? fixedKind ?? 'expense',
     },
   })
+  const { allowLeave, confirmDiscard } = useUnsavedChanges(isDirty)
   const save = useMutation({
     mutationFn: (values: CategoryValues) =>
-      saveCategory(owner, values, category?.id),
+      saveCategory(
+        owner,
+        values,
+        category?.id,
+        ...(category && registerUndo ? ([registerUndo] as const) : []),
+      ),
     onSuccess: async (id) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: categoryKey(owner) }),
         queryClient.invalidateQueries({ queryKey: transactionKey(owner) }),
       ])
       onSaved?.(id)
+      allowLeave()
       onClose()
     },
   })
@@ -104,7 +114,12 @@ export function CategoryForm({
         </fieldset>
         {save.isError && <ErrorNotice message={save.error.message} />}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button onClick={onClose} disabled={save.isPending}>
+          <Button
+            onClick={() => {
+              if (confirmDiscard()) onClose()
+            }}
+            disabled={save.isPending}
+          >
             {t('Cancel')}
           </Button>
           <Button variant="primary" type="submit" disabled={save.isPending}>

@@ -71,10 +71,14 @@ try {
     accountResult.data.map((row) => [row.currency, row.id]),
   )
   categoryId = await data.saveCategory(owner, { name: marker, kind: 'expense' })
+  let categoryUndo
   await data.saveCategory(
     owner,
     { name: marker + ' renamed', kind: 'expense' },
     categoryId,
+    (operation) => {
+      categoryUndo = operation
+    },
   )
   assert.ok(
     (await data.listCategories(owner, signal)).some(
@@ -82,6 +86,20 @@ try {
         category.id === categoryId && category.name === marker + ' renamed',
     ),
     'Category rename failed.',
+  )
+  assert.ok(categoryUndo, 'Category edit offers undo')
+  await categoryUndo.run()
+  assert.equal(
+    (await data.listCategories(owner, signal)).find(
+      (category) => category.id === categoryId,
+    )?.name,
+    marker,
+    'Undo restores the original category name',
+  )
+  await data.saveCategory(
+    owner,
+    { name: marker + ' renamed', kind: 'expense' },
+    categoryId,
   )
 
   const base = {
@@ -91,6 +109,7 @@ try {
     currency: 'NIO',
     description: marker + ' literal [a]*%',
     transaction_date: '2026-12-15',
+    exchange_rate: '36.1234',
   }
   for (let index = 0; index < 22; index++) {
     await data.saveTransaction(owner, {
@@ -149,17 +168,24 @@ try {
   )
 
   const transactionId = first.rows[0].id
+  let transactionUndo
+  const editedValues = {
+    ...base,
+    amount: '25.19',
+    currency: 'USD',
+    account_id: accountIds.USD,
+    exchange_rate: '37.1234',
+    description: marker + ' edited',
+    transaction_date: '2026-12-16',
+  }
   await data.saveTransaction(
     owner,
-    {
-      ...base,
-      amount: '25.19',
-      currency: 'USD',
-      account_id: accountIds.USD,
-      description: marker + ' edited',
-      transaction_date: '2026-12-16',
-    },
+    editedValues,
     transactionId,
+    undefined,
+    (operation) => {
+      transactionUndo = operation
+    },
   )
   const edited = await data.listTransactions(
     owner,
@@ -168,7 +194,65 @@ try {
     signal,
   )
   assert.equal(edited.rows[0]?.amount_minor, 2519, 'Edited amount')
-  await data.deleteTransaction(owner, transactionId)
+  assert.ok(transactionUndo, 'Transaction edit offers undo')
+  await transactionUndo.run()
+  const restored = (
+    await data.listTransactions(owner, filters, 0, signal)
+  ).rows.find((row) => row.id === transactionId)
+  assert.notEqual(
+    restored.undo_version,
+    first.rows[0].undo_version,
+    'Undo generates a fresh record version',
+  )
+  assert.deepEqual(
+    { ...restored, undo_version: first.rows[0].undo_version },
+    first.rows[0],
+    'Undo restores exact transaction data, including the recorded rate and identity',
+  )
+  await assert.rejects(
+    data.deleteTransaction(owner, transactionId, edited.rows[0]),
+    /unavailable/,
+  )
+  await data.saveTransaction(
+    owner,
+    editedValues,
+    transactionId,
+    undefined,
+    (operation) => {
+      transactionUndo = operation
+    },
+  )
+  await data.saveTransaction(
+    owner,
+    { ...editedValues, amount: '26.01' },
+    transactionId,
+  )
+  await assert.rejects(transactionUndo.run(), /changed after saving/)
+  const changed = await data.listTransactions(
+    owner,
+    { ...domain.defaultFilters, search: marker + ' edited' },
+    0,
+    signal,
+  )
+  assert.equal(
+    changed.rows[0].amount_minor,
+    2601,
+    'Stale undo preserves later edits',
+  )
+  await data.saveTransaction(owner, editedValues, transactionId)
+  await assert.rejects(transactionUndo.run(), /changed after saving/)
+  const latest = await data.listTransactions(
+    owner,
+    { ...domain.defaultFilters, search: marker + ' edited' },
+    0,
+    signal,
+  )
+  assert.equal(
+    latest.rows[0].amount_minor,
+    2519,
+    'Even matching visible values cannot revive a stale undo',
+  )
+  await data.deleteTransaction(owner, transactionId, latest.rows[0])
   const afterDelete = await data.listTransactions(
     owner,
     { ...domain.defaultFilters, search: marker + ' edited' },
@@ -177,8 +261,22 @@ try {
   )
   assert.equal(afterDelete.count, 0, 'Deleted transaction')
   console.log(
+    'Exact undo, stale undo protection and conditional deletion checks passed.',
+  )
+  console.log(
     'Live transaction and category CRUD, literal search, filters, pagination and exact amount checks passed.',
   )
+
+  let crossUndo
+  await data.saveCategory(
+    owner,
+    { name: marker + ' cross', kind: 'expense' },
+    categoryId,
+    (operation) => {
+      crossUndo = operation
+    },
+  )
+  assert.ok(crossUndo, 'Cross-account undo test has a current version')
 
   await client.auth.signOut({ scope: 'local' })
   const other = await signIn(TEST_USER_B_EMAIL, TEST_USER_B_PASSWORD)
@@ -197,6 +295,7 @@ try {
     data.saveCategory(owner, { name: marker, kind: 'expense' }),
   )
   await assert.rejects(data.deleteTransaction(owner, second.rows[0].id))
+  await assert.rejects(crossUndo.run(), /changed after saving|unavailable/)
   console.log('Live feature data access rejects cross-account operations.')
 } finally {
   try {

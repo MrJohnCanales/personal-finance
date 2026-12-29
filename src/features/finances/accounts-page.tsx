@@ -1,10 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, useLocation, useOutletContext } from 'react-router'
+import {
+  Link,
+  useLocation,
+  useOutletContext,
+  useSearchParams,
+} from 'react-router'
 import { useEffect, useRef } from 'react'
 import { Wallet, ArrowLeftRight, Plus, ArrowRight } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { ActionMenu } from '@/components/ui/action-menu'
 import { Field, ErrorNotice } from '@/components/ui/form-controls'
 import { inputClass } from '@/components/ui/form-controls'
 import { useLocale } from '@/app/locale-context'
@@ -31,7 +37,6 @@ import { useFinanceEditor } from './finance-editor'
 import {
   AccountOptions,
   CurrencyField,
-  CurrencyOptions,
   DeleteConfirmation,
   EmptyRecords,
   FormCard,
@@ -68,7 +73,7 @@ function TransferForm({
     setValue,
     setError,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<TransferValues>({
     resolver: zodResolver(transferSchema(language)),
     defaultValues: {
@@ -81,6 +86,12 @@ function TransferForm({
     },
   })
   const currency = useWatch({ control, name: 'currency' })
+  const fromAccount = useWatch({ control, name: 'from_account_id' })
+  const eligibleSources = accounts.filter((account) =>
+    accounts.some(
+      (other) => other.id !== account.id && other.currency === account.currency,
+    ),
+  )
   const submit = handleSubmit((values) => {
     if (
       !accounts.some(
@@ -103,6 +114,7 @@ function TransferForm({
   })
   return (
     <FormCard
+      dirty={isDirty}
       title={record ? 'Edit transfer' : 'New transfer'}
       onSubmit={submit}
       onCancel={onCancel}
@@ -113,23 +125,61 @@ function TransferForm({
         <select
           {...register('currency', {
             onChange: () => {
-              setValue('from_account_id', '')
-              setValue('to_account_id', '')
+              setValue('from_account_id', '', { shouldDirty: true })
+              setValue('to_account_id', '', { shouldDirty: true })
             },
           })}
           className={inputClass}
         >
-          <CurrencyOptions />
+          {(['NIO', 'USD'] as const)
+            .filter((code) =>
+              eligibleSources.some((account) => account.currency === code),
+            )
+            .map((code) => (
+              <option key={code}>{code}</option>
+            ))}
         </select>
       </CurrencyField>
       <Field label={t('From account')} error={errors.from_account_id?.message}>
-        <select {...register('from_account_id')} className={inputClass}>
-          <AccountOptions accounts={accounts} currency={currency} />
+        <select
+          {...register('from_account_id', {
+            onChange: (event) => {
+              const source = accounts.find(
+                (account) => account.id === event.target.value,
+              )
+              if (!source) return
+              setValue('currency', source.currency, {
+                shouldValidate: true,
+                shouldDirty: true,
+              })
+              const destinations = accounts.filter(
+                (account) =>
+                  account.currency === source.currency &&
+                  account.id !== source.id,
+              )
+              setValue(
+                'to_account_id',
+                destinations.length === 1 ? destinations[0].id : '',
+                { shouldValidate: true, shouldDirty: true },
+              )
+            },
+          })}
+          className={inputClass}
+        >
+          <option value="">{t('Select an account.')}</option>
+          {eligibleSources.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.name} ({account.currency})
+            </option>
+          ))}
         </select>
       </Field>
       <Field label={t('To account')} error={errors.to_account_id?.message}>
         <select {...register('to_account_id')} className={inputClass}>
-          <AccountOptions accounts={accounts} currency={currency} />
+          <AccountOptions
+            accounts={accounts.filter((account) => account.id !== fromAccount)}
+            currency={currency}
+          />
         </select>
       </Field>
       <Field label={t('Amount')} error={errors.amount?.message}>
@@ -162,8 +212,23 @@ function TransferForm({
 }
 
 export function AccountsPage() {
+  const state: unknown = useLocation().state
+  const shortcut =
+    state &&
+    typeof state === 'object' &&
+    'transferShortcut' in state &&
+    typeof state.transferShortcut === 'string'
+      ? state.transferShortcut
+      : 'default'
+  return <AccountsManager key={shortcut} />
+}
+
+function AccountsManager() {
   const owner = useOutletContext<string>()
-  const { hash } = useLocation()
+  const location = useLocation()
+  const { hash } = location
+  const [params, setParams] = useSearchParams()
+  const transferShortcut = params.get('operation') === 'transfer'
   const transfersSection = useRef<HTMLElement>(null)
   const { t, money, date } = useLocale()
   const today = localToday()
@@ -173,10 +238,11 @@ export function AccountsPage() {
   })
   useEffect(() => {
     if (hash === '#transfers' && !accounts.isPending) {
-      transfersSection.current?.focus({ preventScroll: true })
+      if (!transferShortcut)
+        transfersSection.current?.focus({ preventScroll: true })
       transfersSection.current?.scrollIntoView({ block: 'start' })
     }
-  }, [hash, accounts.isPending])
+  }, [hash, accounts.isPending, transferShortcut])
   const balances = useQuery({
     queryKey: balanceKey(owner, today),
     queryFn: ({ signal }) => loadBalances(owner, today, signal),
@@ -188,12 +254,25 @@ export function AccountsPage() {
   const accountEditor = useFinanceEditor<Account, AccountValues>(
     owner,
     'accounts',
-    (values, record) => saveAccount(owner, values, record?.id),
+    (values, record, undo) =>
+      saveAccount(
+        owner,
+        values,
+        record?.id,
+        ...(undo ? ([undo] as const) : []),
+      ),
   )
   const transferEditor = useFinanceEditor<Transfer, TransferValues>(
     owner,
     'transfers',
-    (values, record) => saveTransfer(owner, values, record?.id),
+    (values, record, undo) =>
+      saveTransfer(
+        owner,
+        values,
+        record?.id,
+        ...(undo ? ([undo] as const) : []),
+      ),
+    transferShortcut ? 'new' : null,
   )
   const rows = [...(accounts.data ?? [])].sort((a, b) =>
     a.name.localeCompare(b.name),
@@ -202,6 +281,28 @@ export function AccountsPage() {
     (currency) =>
       rows.filter((account) => account.currency === currency).length >= 2,
   )
+  const { editing: transferEditing, cancel: cancelTransfer } = transferEditor
+  useEffect(() => {
+    if (!transferShortcut || !accounts.isSuccess) return
+    if (!canTransfer && transferEditing === 'new') {
+      cancelTransfer()
+      return
+    }
+    if (!transferEditing) {
+      const next = new URLSearchParams(params)
+      next.delete('operation')
+      setParams(next, { replace: true, state: location.state })
+    }
+  }, [
+    transferShortcut,
+    accounts.isSuccess,
+    canTransfer,
+    transferEditing,
+    cancelTransfer,
+    params,
+    setParams,
+    location.state,
+  ])
   const busy = !!(
     accountEditor.editing ||
     accountEditor.deleting ||
@@ -237,9 +338,7 @@ export function AccountsPage() {
       {accountEditor.deleting && (
         <DeleteConfirmation
           onCancel={accountEditor.cancel}
-          onConfirm={() =>
-            accountEditor.removal.mutate(accountEditor.deleting!.id)
-          }
+          onConfirm={accountEditor.confirmDelete}
           pending={accountEditor.removal.isPending}
           error={accountEditor.removal.error?.message}
         />
@@ -275,7 +374,7 @@ export function AccountsPage() {
                     <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
                       <Wallet size={20} aria-hidden="true" />
                     </span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <h3 className="font-semibold break-words">
                         {account.name}
                       </h3>
@@ -283,6 +382,41 @@ export function AccountsPage() {
                         {t(accountLabels[account.kind])} · {account.currency}
                       </p>
                     </div>
+                    <ActionMenu
+                      label={t('Actions for {name}', { name: account.name })}
+                    >
+                      <Link
+                        to={`/transactions?new=1&account=${account.id}`}
+                        aria-label={t('Record a transaction for {name}', {
+                          name: account.name,
+                        })}
+                        className="flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold hover:bg-muted"
+                      >
+                        <Plus size={17} aria-hidden="true" />
+                        {t('New transaction')}
+                      </Link>
+                      <Link
+                        to={`/finances/savings?operation=contribution&account=${account.id}`}
+                        className="flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-semibold hover:bg-muted"
+                      >
+                        {t('Save money')}
+                      </Link>
+                      <Link
+                        to={`/finances/savings?operation=expense&account=${account.id}`}
+                        className="flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-semibold hover:bg-muted"
+                      >
+                        {t('Pay from savings')}
+                      </Link>
+                      <div className="border-t border-border pt-1">
+                        <RecordActions
+                          inMenu
+                          name={account.name}
+                          disabled={busy}
+                          onEdit={() => accountEditor.edit(account)}
+                          onDelete={() => accountEditor.requestDelete(account)}
+                        />
+                      </div>
+                    </ActionMenu>
                   </div>
                   <dl className="space-y-3 rounded-xl bg-muted/50 p-3 tabular-nums">
                     <div>
@@ -322,29 +456,7 @@ export function AccountsPage() {
                     {t('Opening balance')}{' '}
                     {money(account.opening_balance_minor, account.currency)}
                   </p>
-                  <RecordActions
-                    name={account.name}
-                    disabled={busy}
-                    onEdit={() => accountEditor.edit(account)}
-                    onDelete={() => accountEditor.requestDelete(account)}
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                    <Link
-                      to={`/transactions?new=1&account=${account.id}`}
-                      aria-label={t('Record a transaction for {name}', {
-                        name: account.name,
-                      })}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/15"
-                    >
-                      <Plus size={17} aria-hidden="true" />
-                      {t('New transaction')}
-                    </Link>
-                    <Link
-                      to={`/finances/savings?operation=contribution&account=${account.id}`}
-                      className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
-                    >
-                      {t('Save money')}
-                    </Link>
+                  <div className="border-t border-border pt-1">
                     <Link
                       to={`/transactions?account=${account.id}`}
                       className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
@@ -381,9 +493,6 @@ export function AccountsPage() {
         <SectionHeading
           title="Transfers"
           description="Transfers move money between your accounts in the same currency. They do not count as income or expenses."
-          action="New transfer"
-          disabled={busy || !canTransfer}
-          onAdd={transferEditor.add}
         />
         <RecordFeedback message={transferEditor.feedback} />
         {accounts.isSuccess && !canTransfer && (
@@ -393,31 +502,30 @@ export function AccountsPage() {
             )}
           </p>
         )}
-        {transferEditor.editing && (
-          <TransferForm
-            key={
-              transferEditor.editing === 'new'
-                ? 'new'
-                : transferEditor.editing.id
-            }
-            record={
-              transferEditor.editing === 'new'
-                ? undefined
-                : transferEditor.editing
-            }
-            accounts={rows}
-            onSave={transferEditor.mutation.mutate}
-            onCancel={transferEditor.cancel}
-            pending={transferEditor.mutation.isPending}
-            error={transferEditor.mutation.error?.message}
-          />
-        )}
+        {transferEditor.editing &&
+          (transferEditor.editing !== 'new' || canTransfer) && (
+            <TransferForm
+              key={
+                transferEditor.editing === 'new'
+                  ? 'new'
+                  : transferEditor.editing.id
+              }
+              record={
+                transferEditor.editing === 'new'
+                  ? undefined
+                  : transferEditor.editing
+              }
+              accounts={rows}
+              onSave={transferEditor.mutation.mutate}
+              onCancel={transferEditor.cancel}
+              pending={transferEditor.mutation.isPending}
+              error={transferEditor.mutation.error?.message}
+            />
+          )}
         {transferEditor.deleting && (
           <DeleteConfirmation
             onCancel={transferEditor.cancel}
-            onConfirm={() =>
-              transferEditor.removal.mutate(transferEditor.deleting!.id)
-            }
+            onConfirm={transferEditor.confirmDelete}
             pending={transferEditor.removal.isPending}
             error={transferEditor.removal.error?.message}
           />

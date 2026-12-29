@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { Button, Field, ErrorNotice } from '@/components/ui/form-controls'
 import { inputClass } from '@/components/ui/form-controls'
 import { useLocale } from '@/app/locale-context'
+import { useRecordUndo } from '@/app/use-record-undo'
 import type { Account, RecurringTransaction } from '@/lib/database.types'
 import { decimalAmount } from '@/lib/money'
 import { localToday } from '@/lib/financial-period'
@@ -70,7 +71,7 @@ function RecurringForm({
     setValue,
     setError,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<RecurringValues>({
     resolver: zodResolver(recurringSchema(language)),
     defaultValues: {
@@ -117,6 +118,7 @@ function RecurringForm({
   })
   return (
     <FormCard
+      dirty={isDirty}
       title={
         record ? 'Edit recurring transaction' : 'New recurring transaction'
       }
@@ -127,7 +129,9 @@ function RecurringForm({
     >
       <Field label={t('Type')}>
         <select
-          {...register('kind', { onChange: () => setValue('category_id', '') })}
+          {...register('kind', {
+            onChange: () => setValue('category_id', '', { shouldDirty: true }),
+          })}
           className={inputClass}
         >
           <option value="expense">{t('Expense')}</option>
@@ -145,6 +149,7 @@ function RecurringForm({
             onChange: (event) =>
               setValue('account_id', defaultAccount(event.target.value), {
                 shouldValidate: true,
+                shouldDirty: true,
               }),
           })}
           className={inputClass}
@@ -223,17 +228,24 @@ export function RecurringPage() {
   const editor = useFinanceEditor<RecurringTransaction, RecurringValues>(
     owner,
     'recurring_transactions',
-    (values, record) => saveRecurring(owner, values, record),
+    (values, record, undo) =>
+      saveRecurring(owner, values, record, ...(undo ? ([undo] as const) : [])),
   )
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: transactionKey(owner) })
+  const { register: registerUndo } = useRecordUndo(owner)
   const generate = useMutation({
     mutationFn: (id?: string) => generateRecurring(owner, localToday(), id),
     onSuccess: refresh,
   })
   const toggle = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
-      setRecurringActive(owner, id, active),
+      setRecurringActive(
+        owner,
+        id,
+        active,
+        ...(registerUndo ? ([registerUndo] as const) : []),
+      ),
     onSuccess: refresh,
   })
   const dueCount =
@@ -357,7 +369,7 @@ export function RecurringPage() {
       {editor.deleting && (
         <DeleteConfirmation
           onCancel={editor.cancel}
-          onConfirm={() => editor.removal.mutate(editor.deleting!.id)}
+          onConfirm={editor.confirmDelete}
           pending={editor.removal.isPending}
           error={editor.removal.error?.message}
         />
@@ -388,14 +400,15 @@ export function RecurringPage() {
                 categories.data?.find((item) => item.id === record.category_id)
                   ?.name ?? t('Category')
               const name = record.description || category
+              const due = record.active && record.next_due_date <= localToday()
               return (
                 <Card key={record.id} className="space-y-3 min-w-0">
                   <div className="flex flex-wrap justify-between gap-2">
                     <h3 className="font-semibold break-words">{name}</h3>
                     <span
-                      className={`rounded-full px-2 py-1 text-xs ${record.active ? 'bg-muted text-primary' : 'bg-muted text-muted-foreground'}`}
+                      className={`rounded-full px-2 py-1 text-xs font-semibold ${due ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200' : record.active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}
                     >
-                      {t(record.active ? 'Active' : 'Paused')}
+                      {t(!record.active ? 'Paused' : due ? 'Due' : 'Upcoming')}
                     </span>
                   </div>
                   <p className="text-sm text-muted-foreground">

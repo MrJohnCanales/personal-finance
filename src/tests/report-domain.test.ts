@@ -6,9 +6,24 @@ import {
   savingsRate,
   savingsRateChange,
   reportSchema,
+  reportBucketRange,
 } from '@/features/reports/report-domain'
 
 describe('Report calculations', () => {
+  it('clips report drill-down to selected date boundaries across months and years', () => {
+    expect(
+      reportBucketRange('2028-02-01', 'month', {
+        from: '2028-02-12',
+        to: '2028-03-04',
+      }),
+    ).toEqual({ from: '2028-02-12', to: '2028-02-29' })
+    expect(
+      reportBucketRange('2028-01-01', 'year', {
+        from: '2028-02-12',
+        to: '2028-03-04',
+      }),
+    ).toEqual({ from: '2028-02-12', to: '2028-03-04' })
+  })
   it('compares month-to-date and year-to-date to matching prior calendar periods', () => {
     expect(
       previousRange(presetRange('this-month', '2028-03-31'), 'this-month'),

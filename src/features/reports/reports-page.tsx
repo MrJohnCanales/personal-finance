@@ -1,15 +1,22 @@
 import { useLocale } from '@/app/locale-context'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDownLeft, ArrowUpRight, Wallet, Percent } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Card } from '@/components/ui/card'
-import { Button, ErrorNotice, inputClass } from '@/components/ui/form-controls'
+import { DetailSection } from '@/components/ui/detail-section'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
+import {
+  Button,
+  ErrorNotice,
+  Field,
+  inputClass,
+} from '@/components/ui/form-controls'
 import { PageHeading } from '@/components/layout/page-heading'
 import { FinancialPeriod } from '@/components/layout/financial-period'
 import { useAuth } from '@/features/auth/auth-context'
 import { currencies } from '@/features/transactions/transaction-domain'
-import { presetRange } from '@/lib/financial-period'
+import { presetRange, periods, customRangeSchema } from '@/lib/financial-period'
 import {
   previousRange,
   savingsRate,
@@ -32,7 +39,7 @@ const ReportTrendChart = lazy(() =>
 )
 
 function ReportSummary({ report }: { report: ReportSnapshot }) {
-  const { t, money, language, count } = useLocale()
+  const { t, money, language, count, conceal } = useLocale()
   const { current, currency } = report
   const metrics = [
     {
@@ -55,48 +62,74 @@ function ReportSummary({ report }: { report: ReportSnapshot }) {
     },
     {
       label: t('Cash flow savings rate'),
-      value: savingsRate(current, language) ?? 'N/A',
+      value: conceal(savingsRate(current, language) ?? 'N/A'),
       icon: Percent,
       color: 'text-primary',
     },
   ]
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Card className="grid grid-cols-2 gap-x-4 gap-y-5 xl:grid-cols-4">
         {metrics.map((metric) => (
-          <Card key={metric.label} className="min-w-0 space-y-3">
+          <div key={metric.label} className="min-w-0 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">{metric.label}</p>
               <span
-                className={`grid size-9 shrink-0 place-items-center rounded-lg bg-muted ${metric.color}`}
+                className={`hidden size-8 shrink-0 place-items-center rounded-lg bg-muted sm:grid ${metric.color}`}
               >
                 <metric.icon size={18} aria-hidden="true" />
               </span>
             </div>
-            <p className="break-all text-xl font-semibold tracking-tight tabular-nums">
+            <p className="break-words text-lg font-semibold tracking-tight tabular-nums sm:text-xl">
               {metric.value}
             </p>
-          </Card>
+          </div>
         ))}
-      </div>
+      </Card>
       <p className="text-xs text-muted-foreground">
-        {count(current.count, true)}.{' '}
-        {t(
-          'Cash flow savings rate is period net balance divided by income. It is unavailable when income is zero.',
-        )}
+        {count(current.count, true)}.
       </p>
     </div>
   )
 }
 
 function Reports({ owner }: { owner: string }) {
-  const { t } = useLocale()
-  const [selection, setSelection] = useState<ReportSelection>(() => ({
-    range: presetRange('this-month'),
-    period: 'this-month',
-    currency: null,
-    granularity: 'month',
-  }))
+  const { t, privateAmounts } = useLocale()
+  const [params, setParams] = useSearchParams()
+  const requestedPeriod =
+    periods.find((period) => period === params.get('period')) ?? 'this-month'
+  const custom = customRangeSchema.safeParse({
+    from: params.get('from'),
+    to: params.get('to'),
+  })
+  const period =
+    requestedPeriod === 'custom' && !custom.success
+      ? 'this-month'
+      : requestedPeriod
+  const selection: ReportSelection = {
+    period,
+    range:
+      period === 'custom' && custom.success
+        ? custom.data
+        : presetRange(period === 'custom' ? 'this-month' : period),
+    currency:
+      currencies.find((currency) => currency === params.get('currency')) ??
+      null,
+    granularity:
+      granularities.find((value) => value === params.get('group')) ?? 'month',
+  }
+  const setSelection = (next: ReportSelection) => {
+    const nextParams = new URLSearchParams({
+      period: next.period,
+      group: next.granularity,
+    })
+    if (next.currency) nextParams.set('currency', next.currency)
+    if (next.period === 'custom' && next.range.from) {
+      nextParams.set('from', next.range.from)
+      nextParams.set('to', next.range.to)
+    }
+    setParams(nextParams, { replace: true })
+  }
   const query = useQuery({
     queryKey: reportKey(owner, selection),
     queryFn: ({ signal }) => loadReport(owner, selection, signal),
@@ -104,80 +137,66 @@ function Reports({ owner }: { owner: string }) {
   const comparison = previousRange(selection.range, selection.period)
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeading
-          title={t('Reports')}
-          description={t('Review financial activity and spending trends.')}
-        />
-        <Link
-          to="/transactions"
-          className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
-        >
-          {t('View transactions')}
-        </Link>
-      </div>
+      <PageHeading title={t('Reports')} />
       <FinancialPeriod
         range={selection.range}
+        initialPeriod={selection.period}
         label="Report period"
         ariaLabel={t('Report period')}
         onChange={(range, period) =>
-          setSelection((current) => ({ ...current, range, period }))
+          setSelection({ ...selection, range, period })
         }
-      />
-      <Card className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-2">
-          <p className="text-sm font-medium">{t('Reporting currency')}</p>
-          <div
-            role="group"
-            aria-label={t('Report currency')}
-            className="flex gap-1 rounded-lg border border-border p-1"
-          >
-            {currencies.map((code) => (
-              <Button
-                key={code}
-                className="min-h-10 px-4"
-                variant={
-                  (selection.currency ?? query.data?.currency) === code
-                    ? 'primary'
-                    : 'secondary'
-                }
-                aria-pressed={
-                  (selection.currency ?? query.data?.currency) === code
-                }
-                onClick={() =>
-                  setSelection((current) => ({ ...current, currency: code }))
-                }
-              >
-                {code}
-              </Button>
-            ))}
+      >
+        <div className="grid min-w-0 grid-cols-2 items-end gap-3">
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-sm font-medium">{t('Reporting currency')}</p>
+            <div
+              role="group"
+              aria-label={t('Report currency')}
+              className="grid h-12 min-w-0 grid-cols-2 gap-px rounded-xl border border-border bg-muted/50 p-px"
+            >
+              {currencies.map((code) => (
+                <Button
+                  key={code}
+                  className="h-full min-h-0 min-w-0 rounded-lg border-0 px-1 py-0 shadow-none"
+                  variant={
+                    (selection.currency ?? query.data?.currency) === code
+                      ? 'primary'
+                      : 'secondary'
+                  }
+                  aria-pressed={
+                    (selection.currency ?? query.data?.currency) === code
+                  }
+                  onClick={() => setSelection({ ...selection, currency: code })}
+                >
+                  {code}
+                </Button>
+              ))}
+            </div>
           </div>
+          <Field label={t('Trend grouping')}>
+            <select
+              className={`${inputClass} h-12`}
+              value={selection.granularity}
+              onChange={(event) => {
+                const value = granularities.find(
+                  (item) => item === event.target.value,
+                )
+                if (value)
+                  setSelection({
+                    ...selection,
+                    granularity: value,
+                  })
+              }}
+            >
+              <option value="month">{t('Monthly')}</option>
+              <option value="year">{t('Yearly')}</option>
+            </select>
+          </Field>
         </div>
-        <label className="block min-w-0 space-y-1.5 text-sm font-medium">
-          <span>{t('Trend grouping')}</span>
-          <select
-            className={inputClass}
-            value={selection.granularity}
-            onChange={(event) => {
-              const value = granularities.find(
-                (item) => item === event.target.value,
-              )
-              if (value)
-                setSelection((current) => ({ ...current, granularity: value }))
-            }}
-          >
-            <option value="month">{t('Monthly')}</option>
-            <option value="year">{t('Yearly')}</option>
-          </select>
-        </label>
-      </Card>
+      </FinancialPeriod>
       {query.isPending ? (
-        <Card
-          role="status"
-          className="py-10 text-center text-sm text-muted-foreground"
-        >
-          {t('Loading your financial report...')}
-        </Card>
+        <LoadingSkeleton label={t('Loading your financial report...')} />
       ) : query.isError ? (
         <div className="space-y-2">
           <ErrorNotice
@@ -195,33 +214,63 @@ function Reports({ owner }: { owner: string }) {
         </div>
       ) : (
         <>
-          <p className="text-sm text-muted-foreground">
-            {t('Combined USD and NIO activity using recorded exchange rates.')}
-          </p>
           <ReportSummary report={query.data} />
-          <ComparisonTable report={query.data} previousRange={comparison} />
         </>
       )}
-      <SavingsPeriodPanel
-        owner={owner}
-        range={selection.range}
-        previous={comparison}
-        granularity={selection.granularity}
-      />
       {query.isSuccess && (
         <>
-          <Suspense
-            fallback={<Card role="status">{t('Loading report chart...')}</Card>}
-          >
-            <ReportTrendChart report={query.data} />
-          </Suspense>
-          <TrendTable report={query.data} />
-          <div className="grid gap-5 xl:grid-cols-2">
-            <CategoryBreakdown report={query.data} kind="expense" />
-            <CategoryBreakdown report={query.data} kind="income" />
-          </div>
+          {privateAmounts ? (
+            <Card className="text-sm text-muted-foreground">
+              {t('Financial charts are hidden in privacy mode.')}
+            </Card>
+          ) : (
+            <Suspense
+              fallback={
+                <LoadingSkeleton
+                  label={t('Loading report chart...')}
+                  kind="chart"
+                />
+              }
+            >
+              <ReportTrendChart report={query.data} range={selection.range} />
+            </Suspense>
+          )}
+          <CategoryBreakdown
+            report={query.data}
+            kind="expense"
+            range={selection.range}
+          />
+          <DetailSection title={t('Detailed report tables')}>
+            <div className="space-y-2 text-sm text-muted-foreground">
+              <p>
+                {t(
+                  'Combined USD and NIO activity using recorded exchange rates.',
+                )}
+              </p>
+              <p>
+                {t(
+                  'Cash flow savings rate is period net balance divided by income. It is unavailable when income is zero.',
+                )}
+              </p>
+            </div>
+            <ComparisonTable report={query.data} previousRange={comparison} />
+            <TrendTable report={query.data} range={selection.range} />
+            <CategoryBreakdown
+              report={query.data}
+              kind="income"
+              range={selection.range}
+            />
+          </DetailSection>
         </>
       )}
+      <DetailSection title={t('Savings activity')}>
+        <SavingsPeriodPanel
+          owner={owner}
+          range={selection.range}
+          previous={comparison}
+          granularity={selection.granularity}
+        />
+      </DetailSection>
     </div>
   )
 }
