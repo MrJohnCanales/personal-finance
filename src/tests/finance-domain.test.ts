@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   accountSchema,
   budgetSchema,
+  compareBudgetUsage,
   goalSchema,
   parseBalance,
   progressWidth,
@@ -15,6 +16,20 @@ const category = 'b2d7c6c8-b5bd-4c18-ac5b-3d696ad411ab'
 const account = '502acfa5-0fbc-43b9-938d-27bca9a3416e'
 const destination = '529b11e8-17ec-4446-89e7-5f302d8390fd'
 describe('Finance domain validation', () => {
+  it('prioritizes over-limit and nearly exhausted budgets using exact ratios', () => {
+    const rows = [
+      { spent: undefined, limit: 100n },
+      { spent: '90', limit: 100n },
+      { spent: '9007199254740992', limit: 9007199254740991n },
+      { spent: '9007199254740990', limit: 9007199254740991n },
+    ]
+    expect(rows.sort(compareBudgetUsage).map((row) => row.spent)).toEqual([
+      '9007199254740992',
+      '9007199254740990',
+      '90',
+      undefined,
+    ])
+  })
   it('supports signed and zero opening balances with exact localized amounts', () => {
     expect(parseBalance('-0.01')).toBe(-1)
     expect(parseBalance('0.00')).toBe(0)

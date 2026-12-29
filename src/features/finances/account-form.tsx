@@ -29,7 +29,7 @@ export function AccountForm({
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<AccountValues>({
     resolver: zodResolver(accountSchema(language)),
     defaultValues: {
@@ -41,6 +41,7 @@ export function AccountForm({
   })
   return (
     <FormCard
+      dirty={isDirty}
       title={record ? 'Edit account' : 'New account'}
       onSubmit={handleSubmit(onSave)}
       onCancel={onCancel}

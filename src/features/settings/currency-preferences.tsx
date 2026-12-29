@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { useLocale } from '@/app/locale-context'
+import { useUnsavedChanges } from '@/app/unsaved-changes-context'
 import { Card } from '@/components/ui/card'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import {
   Button,
   ErrorNotice,
@@ -62,7 +64,8 @@ function CurrencyForm({
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    reset,
+    formState: { errors, isDirty },
   } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -72,6 +75,7 @@ function CurrencyForm({
         : '',
     },
   })
+  const { allowLeave } = useUnsavedChanges(isDirty)
   const save = useMutation({
     mutationFn: async (values: Values) => {
       const rate = parseExchangeRate(values.rate, language)
@@ -86,6 +90,11 @@ function CurrencyForm({
       return { preferred_currency: values.currency, exchange_rate: rate }
     },
     onSuccess: async (data) => {
+      reset({
+        currency: data.preferred_currency,
+        rate: formatExchangeRate(data.exchange_rate),
+      })
+      allowLeave()
       client.setQueryData(preferencesKey(owner), data)
       await client.invalidateQueries({ queryKey: transactionKey(owner) })
     },
@@ -150,7 +159,10 @@ export function CurrencyPreferences() {
         )}
       </p>
       {query.isPending ? (
-        <p role="status">{t('Loading currency preferences...')}</p>
+        <LoadingSkeleton
+          label={t('Loading currency preferences...')}
+          kind="list"
+        />
       ) : query.isError ? (
         <ErrorNotice
           message={query.error.message}

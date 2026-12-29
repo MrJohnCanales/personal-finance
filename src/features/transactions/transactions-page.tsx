@@ -1,12 +1,14 @@
 import { useLocale } from '@/app/locale-context'
+import { useRecordUndo } from '@/app/use-record-undo'
 import { financeKey, listAccounts } from '@/features/finances/finance-data'
-import { useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Plus,
   Tags,
   Pencil,
+  Copy,
   Trash2,
   ReceiptText,
   ArrowDownLeft,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/features/auth/auth-context'
 import { Card } from '@/components/ui/card'
+import { ActionMenu } from '@/components/ui/action-menu'
 import { PageHeading } from '@/components/layout/page-heading'
 import {
   Button,
@@ -29,13 +32,23 @@ import {
 } from './transaction-data'
 import {
   defaultFilters,
-  filterSchema,
+  filtersFromSearch,
+  filtersToSearch,
   pageSize,
   type Filters,
   type Transaction,
+  type TransactionValues,
 } from './transaction-domain'
 import { TransactionForm } from './transaction-form'
 import { TransactionFilters } from './transaction-filters'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
+
+type RecentEntries = Partial<
+  Record<
+    TransactionValues['kind'],
+    Pick<TransactionValues, 'account_id' | 'category_id'>
+  >
+>
 
 function TransactionManager({ owner }: { owner: string }) {
   const {
@@ -47,16 +60,43 @@ function TransactionManager({ owner }: { owner: string }) {
     number,
   } = useLocale()
   const queryClient = useQueryClient()
+  const { scheduleDelete } = useRecordUndo(owner)
   const [searchParams, setSearchParams] = useSearchParams()
-  const [filters, setFilters] = useState<Filters>(() => {
-    const account = filterSchema.shape.account.safeParse(
-      searchParams.get('account') ?? '',
-    )
-    return { ...defaultFilters, account: account.success ? account.data : '' }
+  const urlFilters = filtersFromSearch(searchParams)
+  const urlFilterKey = JSON.stringify(urlFilters)
+  const [descriptionSearch, setDescriptionSearch] = useState({
+    key: urlFilterKey,
+    value: '',
   })
-  const [page, setPage] = useState(0)
+  const filters = {
+    ...urlFilters,
+    search:
+      descriptionSearch.key === urlFilterKey ? descriptionSearch.value : '',
+  }
+  const filterKey = JSON.stringify(filters)
+  const [pagination, setPagination] = useState({ key: filterKey, page: 0 })
+  const page = pagination.key === filterKey ? pagination.page : 0
+  const setPage = (next: number | ((current: number) => number)) =>
+    setPagination({
+      key: filterKey,
+      page: typeof next === 'function' ? next(page) : next,
+    })
   const [editingTransaction, setEditing] = useState<Transaction | null>(null)
+  const headingRef = useRef<HTMLDivElement>(null)
+  const restoreNewFocus = useRef(false)
+  const [template, setTemplate] = useState<Transaction | null>(null)
+  const initialKind =
+    searchParams.get('kind') === 'income' ? 'income' : 'expense'
+  const recentKey = ['transaction-entry-selection', owner] as const
+  const recentSelection =
+    queryClient.getQueryData<RecentEntries>(recentKey)?.[initialKind]
   const editing = searchParams.get('new') === '1' ? 'new' : editingTransaction
+  useEffect(() => {
+    if (editing === null && restoreNewFocus.current) {
+      restoreNewFocus.current = false
+      if (document.activeElement === document.body) headingRef.current?.focus()
+    }
+  }, [editing])
   const [notice, setNotice] = useState<
     'Transaction saved.' | 'Transaction deleted.' | null
   >(null)
@@ -82,7 +122,8 @@ function TransactionManager({ owner }: { owner: string }) {
       setNotice('Transaction deleted.')
     },
   })
-  const busy = editing !== null || deleting !== null
+  const dialogVisible = Boolean(editing && categories.data && accounts.data)
+  const busy = deleting !== null || (editing !== null && !dialogVisible)
   const count = transactions.data?.count ?? 0
   const rows = transactions.data?.rows ?? []
   const hasFilters = Object.keys(defaultFilters).some(
@@ -91,12 +132,15 @@ function TransactionManager({ owner }: { owner: string }) {
   )
   const openNew = () => {
     setNotice(null)
+    setTemplate(null)
     const next = new URLSearchParams(searchParams)
     next.set('new', '1')
     setSearchParams(next, { replace: true })
   }
   const closeEditor = () => {
+    if (editing === 'new') restoreNewFocus.current = true
     setEditing(null)
+    setTemplate(null)
     if (searchParams.has('new')) {
       const next = new URLSearchParams(searchParams)
       next.delete('new')
@@ -106,33 +150,19 @@ function TransactionManager({ owner }: { owner: string }) {
   }
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeading
-          title={t('Transactions')}
-          description={t('Track income and expenses in NIO and USD.')}
-        />
+      <div
+        ref={headingRef}
+        tabIndex={-1}
+        className="flex flex-wrap items-center justify-between gap-3"
+      >
+        <PageHeading title={t('Transactions')} />
         {!busy && (
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/finances/savings?operation=contribution"
-              className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
-            >
-              {t('Save money')}
-            </Link>
-            <Link
-              to="/transactions/categories"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
-            >
-              <Tags size={18} aria-hidden="true" /> {t('Categories')}
-            </Link>
-            <Button
-              variant="primary"
-              disabled={!categories.isSuccess || !accounts.isSuccess}
-              onClick={openNew}
-            >
-              <Plus size={18} aria-hidden="true" /> {t('New transaction')}
-            </Button>
-          </div>
+          <Link
+            to="/transactions/categories"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 py-2 text-sm font-semibold text-primary hover:bg-muted"
+          >
+            <Tags size={18} aria-hidden="true" /> {t('Categories')}
+          </Link>
         )}
       </div>
       {notice && <SuccessNotice message={t(notice)} />}
@@ -157,22 +187,34 @@ function TransactionManager({ owner }: { owner: string }) {
         <TransactionForm
           key={
             editing === 'new'
-              ? `new-${searchParams.get('kind') ?? ''}`
+              ? `new-${template?.id ?? searchParams.get('kind') ?? ''}`
               : editing.id
           }
           owner={owner}
           categories={categories.data}
           accounts={accounts.data}
           transaction={editing === 'new' ? undefined : editing}
-          initialKind={
-            searchParams.get('kind') === 'income' ? 'income' : 'expense'
-          }
+          template={editing === 'new' ? (template ?? undefined) : undefined}
+          initialKind={initialKind}
           initialAccount={accounts.data.find(
-            (account) => account.id === filters.account,
+            (account) =>
+              account.id === (filters.account || recentSelection?.account_id),
+          )}
+          initialCategory={categories.data.find(
+            (category) => category.id === recentSelection?.category_id,
           )}
           onClose={closeEditor}
-          onSaved={() => {
-            closeEditor()
+          onSaved={(values, keepOpen) => {
+            if (editing === 'new') {
+              queryClient.setQueryData<RecentEntries>(recentKey, (current) => ({
+                ...current,
+                [values.kind]: {
+                  account_id: values.account_id,
+                  category_id: values.category_id,
+                },
+              }))
+            }
+            if (!keepOpen) closeEditor()
             setPage(0)
             setNotice('Transaction saved.')
           }}
@@ -200,7 +242,16 @@ function TransactionManager({ owner }: { owner: string }) {
             <Button
               variant="danger"
               disabled={remove.isPending}
-              onClick={() => remove.mutate(deleting.id)}
+              onClick={() => {
+                const scheduled = scheduleDelete('transactions', deleting, () =>
+                  deleteTransaction(owner, deleting.id, deleting),
+                )
+                if (scheduled === undefined) remove.mutate(deleting.id)
+                else if (scheduled) {
+                  setDeleting(null)
+                  setPage(0)
+                }
+              }}
             >
               {remove.isPending ? t('Deleting...') : t('Confirm delete')}
             </Button>
@@ -208,16 +259,20 @@ function TransactionManager({ owner }: { owner: string }) {
         </Card>
       )}
       <TransactionFilters
+        key={filterKey}
         categories={categories.data ?? []}
         accounts={accounts.data ?? []}
         initial={filters}
         onApply={(values) => {
-          setFilters(values)
+          const nextParams = filtersToSearch(searchParams, values)
+          setDescriptionSearch({
+            key: JSON.stringify(filtersFromSearch(nextParams)),
+            value: values.search,
+          })
           setPage(0)
-          const next = new URLSearchParams(searchParams)
-          if (values.account) next.set('account', values.account)
-          else next.delete('account')
-          setSearchParams(next, { replace: true })
+          setSearchParams(nextParams, {
+            replace: true,
+          })
         }}
       />
       <Card className="space-y-4">
@@ -230,12 +285,7 @@ function TransactionManager({ owner }: { owner: string }) {
           )}
         </div>
         {transactions.isPending ? (
-          <p
-            role="status"
-            className="py-8 text-center text-sm text-muted-foreground"
-          >
-            {t('Loading transactions...')}
-          </p>
+          <LoadingSkeleton label={t('Loading transactions...')} kind="list" />
         ) : transactions.isError ? (
           <ErrorNotice
             message={transactions.error.message}
@@ -243,7 +293,7 @@ function TransactionManager({ owner }: { owner: string }) {
           />
         ) : rows.length ? (
           <ul className="divide-y divide-border">
-            {rows.map((transaction) => {
+            {rows.map((transaction, index) => {
               const Icon =
                 transaction.kind === 'income' ? ArrowDownLeft : ArrowUpRight
               const category = categories.data?.find(
@@ -252,83 +302,131 @@ function TransactionManager({ owner }: { owner: string }) {
               const account = accounts.data?.find(
                 (item) => item.id === transaction.account_id,
               )
+              const showDate =
+                (filters.sort === 'newest' || filters.sort === 'oldest') &&
+                rows[index - 1]?.transaction_date !==
+                  transaction.transaction_date
               return (
-                <li
-                  key={transaction.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-2 py-3 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
-                >
-                  <span
-                    className={`grid size-10 place-items-center rounded-xl ${transaction.kind === 'income' ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive'}`}
-                  >
-                    <Icon size={20} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="break-words font-medium">
-                      {transaction.description ||
-                        category?.name ||
-                        t('Transaction')}
-                    </p>
-                    <p className="break-words text-xs text-muted-foreground">
-                      {category?.name ?? t('Category')} ·{' '}
-                      {date(transaction.transaction_date)} ·{' '}
-                      <span>{kindLabel(transaction.kind)}</span>
-                      <span> · {account?.name ?? t('Unassigned')}</span>
-                      {transaction.from_savings && (
-                        <span> · {t('Paid from savings')}</span>
-                      )}
-                    </p>
-                  </div>
-                  <p
-                    className={`max-w-32 break-all text-right text-sm font-semibold tabular-nums sm:max-w-none sm:text-base ${transaction.kind === 'income' ? 'text-primary' : 'text-foreground'}`}
-                  >
-                    {transaction.kind === 'income' ? '+' : '−'}
-                    {money(transaction.amount_minor, transaction.currency)}
-                  </p>
-                  <div className="col-span-2 col-start-2 flex justify-end gap-1 lg:col-span-1 lg:col-start-auto">
-                    <Button
-                      className="size-11 px-0"
-                      aria-label={t(
-                        'Edit transaction dated {date} for {amount}',
-                        {
-                          date: date(transaction.transaction_date),
-                          amount: money(
-                            transaction.amount_minor,
-                            transaction.currency,
-                          ),
-                        },
-                      )}
-                      disabled={busy || !categories.data || !accounts.isSuccess}
-                      onClick={() => {
-                        setNotice(null)
-                        setEditing(transaction)
-                      }}
+                <Fragment key={transaction.id}>
+                  {showDate && (
+                    <li className="bg-muted/50 px-3 py-2 text-xs font-semibold text-muted-foreground">
+                      {date(transaction.transaction_date)}
+                    </li>
+                  )}
+                  <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 py-2.5 sm:gap-3">
+                    <span
+                      className={`grid size-9 place-items-center rounded-xl ${transaction.kind === 'income' ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive'}`}
                     >
-                      <Pencil size={16} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      className="size-11 px-0"
-                      variant="danger"
-                      aria-label={t(
-                        'Delete transaction dated {date} for {amount}',
-                        {
-                          date: date(transaction.transaction_date),
-                          amount: money(
-                            transaction.amount_minor,
-                            transaction.currency,
-                          ),
-                        },
-                      )}
-                      disabled={busy}
-                      onClick={() => {
-                        remove.reset()
-                        setNotice(null)
-                        setDeleting(transaction)
-                      }}
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                    </Button>
-                  </div>
-                </li>
+                      <Icon size={20} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="break-words font-medium">
+                        {transaction.description ||
+                          category?.name ||
+                          t('Transaction')}
+                      </p>
+                      <p className="break-words text-xs text-muted-foreground">
+                        {transaction.description && (
+                          <span>{category?.name ?? t('Category')} · </span>
+                        )}
+                        {filters.sort !== 'newest' &&
+                          filters.sort !== 'oldest' && (
+                            <span>{date(transaction.transaction_date)} · </span>
+                          )}
+                        <span className="sr-only">
+                          {kindLabel(transaction.kind)} ·{' '}
+                        </span>
+                        <span>{account?.name ?? t('Unassigned')}</span>
+                        {transaction.from_savings && (
+                          <span> · {t('Paid from savings')}</span>
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex min-w-0 flex-col items-end gap-0 sm:flex-row sm:gap-2">
+                      <p
+                        className={`max-w-28 break-all text-right text-sm font-semibold tabular-nums sm:max-w-none sm:text-base ${transaction.kind === 'income' ? 'text-primary' : 'text-foreground'}`}
+                      >
+                        {transaction.kind === 'income' ? '+' : '−'}
+                        {money(transaction.amount_minor, transaction.currency)}
+                      </p>
+                      <ActionMenu
+                        label={t(
+                          'Actions for transaction dated {date} for {amount}',
+                          {
+                            date: date(transaction.transaction_date),
+                            amount: money(
+                              transaction.amount_minor,
+                              transaction.currency,
+                            ),
+                          },
+                        )}
+                      >
+                        {!transaction.from_savings && (
+                          <Button
+                            className="w-full justify-start border-0 px-3"
+                            aria-label={t('Duplicate transaction')}
+                            disabled={
+                              busy || !categories.data || !accounts.isSuccess
+                            }
+                            onClick={() => {
+                              openNew()
+                              setTemplate(transaction)
+                            }}
+                          >
+                            <Copy size={16} aria-hidden="true" />
+                            {t('Duplicate transaction')}
+                          </Button>
+                        )}
+                        <Button
+                          className="w-full justify-start border-0 px-3"
+                          aria-label={t(
+                            'Edit transaction dated {date} for {amount}',
+                            {
+                              date: date(transaction.transaction_date),
+                              amount: money(
+                                transaction.amount_minor,
+                                transaction.currency,
+                              ),
+                            },
+                          )}
+                          disabled={
+                            busy || !categories.data || !accounts.isSuccess
+                          }
+                          onClick={() => {
+                            setNotice(null)
+                            setEditing(transaction)
+                          }}
+                        >
+                          <Pencil size={16} aria-hidden="true" />
+                          {t('Edit')}
+                        </Button>
+                        <Button
+                          className="w-full justify-start border-0 px-3"
+                          variant="danger"
+                          aria-label={t(
+                            'Delete transaction dated {date} for {amount}',
+                            {
+                              date: date(transaction.transaction_date),
+                              amount: money(
+                                transaction.amount_minor,
+                                transaction.currency,
+                              ),
+                            },
+                          )}
+                          disabled={busy}
+                          onClick={() => {
+                            remove.reset()
+                            setNotice(null)
+                            setDeleting(transaction)
+                          }}
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                          {t('Delete')}
+                        </Button>
+                      </ActionMenu>
+                    </div>
+                  </li>
+                </Fragment>
               )
             })}
           </ul>

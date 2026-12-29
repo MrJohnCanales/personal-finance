@@ -21,8 +21,19 @@ function AccountSetup({ owner }: { owner: string }) {
   })
   const create = useMutation({
     mutationFn: (values: AccountValues) => saveAccount(owner, values),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: transactionKey(owner) }),
+    onSuccess: () => {
+      try {
+        const key = `personal-finance-onboarding:${owner}`
+        if (localStorage.getItem(key) === null)
+          localStorage.setItem(
+            key,
+            JSON.stringify({ open: true, completed: [] }),
+          )
+      } catch {
+        /* The guide remains available from the dashboard. */
+      }
+      return queryClient.invalidateQueries({ queryKey: transactionKey(owner) })
+    },
   })
 
   if (accounts.data?.length) return <Outlet />

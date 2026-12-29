@@ -34,7 +34,7 @@
   --card-foreground: #17232e;
   --muted: #eaf1ee;
   --muted-foreground: #526764;
-  --border: #dbe5e1;
+  --border: #d4dedb;
   --primary: #126b57;
   --primary-foreground: #ffffff;
   --destructive: #b42318;
@@ -62,7 +62,47 @@
     font-family: system-ui, 'Segoe UI', sans-serif;
     min-width: 320px;
   }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  input,
+  select,
+  textarea {
+    color-scheme: inherit;
+  }
   :focus-visible {
     @apply outline-2 outline-offset-4 outline-primary;
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .feedback-enter,
+  .modal-enter[open] {
+    animation: appear 180ms ease-out both;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+.setup-progress {
+  appearance: none;
+}
+.setup-progress::-webkit-progress-bar {
+  background: var(--muted);
+}
+.setup-progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.setup-progress::-moz-progress-bar {
+  background: var(--primary);
 }

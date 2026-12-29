@@ -1,11 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router'
+import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from '@supabase/supabase-js'
 import { AuthContext } from '@/features/auth/auth-context'
 import { LocaleProvider } from '@/app/locale-provider'
+import { UndoProvider } from '@/app/undo-provider'
 import { TransactionsPage } from '@/features/transactions/transactions-page'
 import { CategoriesPage } from '@/features/categories/categories-page'
 import {
@@ -128,6 +129,54 @@ beforeEach(() => {
 })
 
 describe('Transaction management', () => {
+  it('offers undo after confirming deletion and only deletes when requested', async () => {
+    const user = userEvent.setup()
+    show(
+      <UndoProvider>
+        <TransactionsPage />
+      </UndoProvider>,
+    )
+    await screen.findByText('Market')
+    const requestDelete = async () => {
+      await user.click(screen.getByLabelText(/Actions for transaction dated/))
+      await user.click(
+        screen.getByRole('button', { name: /Delete transaction dated/ }),
+      )
+      await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    }
+    await requestDelete()
+    expect(api.deleteTransaction).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(api.deleteTransaction).not.toHaveBeenCalled()
+    await requestDelete()
+    await user.click(screen.getByRole('button', { name: 'Delete now' }))
+    await waitFor(() =>
+      expect(api.deleteTransaction).toHaveBeenCalledWith(
+        owner,
+        transaction.id,
+        transaction,
+      ),
+    )
+  })
+  it('opens a report category drill-down with inclusive dates and both source currencies', async () => {
+    show(
+      <TransactionsPage />,
+      `/transactions?from=2026-12-01&to=2026-12-20&filterKind=expense&category=${expense.id}`,
+    )
+    await screen.findByText('Market')
+    expect(api.listTransactions).toHaveBeenCalledWith(
+      owner,
+      expect.objectContaining({
+        from: '2026-12-01',
+        to: '2026-12-20',
+        kind: 'expense',
+        category: expense.id,
+        currency: '',
+      }),
+      0,
+      expect.any(AbortSignal),
+    )
+  })
   it('opens account-specific history from an account link', async () => {
     const id = '52e2aa3a-9927-46ff-9601-123f96b5c79c'
     show(<TransactionsPage />, `/transactions?account=${id}`)
@@ -145,12 +194,12 @@ describe('Transaction management', () => {
   it('accepts a Spanish decimal amount and preserves user-entered text', async () => {
     localStorage.setItem('personal-finance-language', 'es')
     const user = userEvent.setup()
-    show(<TransactionsPage />)
-    expect(await screen.findByText('Market')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Nueva transacción' }))
-    const form = screen.getByRole('heading', {
-      name: 'Nueva transacción',
-    }).parentElement!
+    show(<TransactionsPage />, '/transactions?new=1')
+    const form = (
+      await screen.findByRole('heading', {
+        name: 'Nueva transacción',
+      })
+    ).parentElement!
     const fields = within(form)
     await user.selectOptions(fields.getByLabelText('Categoría'), expense.id)
     await user.type(fields.getByLabelText('Monto'), '13,25')
@@ -184,14 +233,121 @@ describe('Transaction management', () => {
       screen.queryByRole('heading', { name: 'New transaction' }),
     ).not.toBeInTheDocument()
   })
-  it('creates a transaction with a matching category and exact decimal input', async () => {
+  it('selects currency from the account and keeps the form open for another transaction', async () => {
+    const user = userEvent.setup()
+    show(<TransactionsPage />, '/transactions?new=1')
+    const heading = await screen.findByRole('heading', {
+      name: 'New transaction',
+    })
+    const fields = within(heading.parentElement!)
+    await user.selectOptions(
+      fields.getByLabelText('Financial account'),
+      '502acfa5-0fbc-43b9-938d-27bca9a3416e',
+    )
+    expect(fields.getByLabelText('Currency')).toHaveValue('USD')
+    await user.selectOptions(fields.getByLabelText('Category'), expense.id)
+    await user.type(fields.getByLabelText('Amount'), '12.50')
+    await user.click(
+      fields.getByRole('button', { name: 'Save and add another' }),
+    )
+    await waitFor(() => expect(fields.getByLabelText('Amount')).toHaveValue(''))
+    expect(fields.getByLabelText('Category')).toHaveValue(expense.id)
+    expect(fields.getByLabelText('Currency')).toHaveValue('USD')
+    await user.type(fields.getByLabelText('Amount'), '5.25')
+    await user.click(fields.getByRole('button', { name: 'Save transaction' }))
+    await waitFor(() => expect(api.saveTransaction).toHaveBeenCalledTimes(2))
+    expect(api.saveTransaction).toHaveBeenLastCalledWith(
+      owner,
+      expect.objectContaining({ amount: '5.25', currency: 'USD' }),
+      undefined,
+    )
+  })
+
+  it('prefills the most recently used account and category after navigating away and back', async () => {
+    const user = userEvent.setup()
+    const accountId = '502acfa5-0fbc-43b9-938d-27bca9a3416e'
+    show(
+      <>
+        <Link to="/">Dashboard</Link>
+        <Routes>
+          <Route path="/transactions" element={<TransactionsPage />} />
+          <Route
+            path="/"
+            element={
+              <Link to="/transactions?new=1&kind=expense">New expense</Link>
+            }
+          />
+        </Routes>
+      </>,
+      '/transactions?new=1',
+    )
+    const editor = await screen.findByRole('dialog', {
+      name: 'New transaction',
+    })
+    await user.selectOptions(
+      within(editor).getByLabelText('Financial account'),
+      accountId,
+    )
+    await user.selectOptions(
+      within(editor).getByLabelText('Category'),
+      expense.id,
+    )
+    await user.type(within(editor).getByLabelText('Amount'), '12.50')
+    await user.click(
+      within(editor).getByRole('button', { name: 'Save transaction' }),
+    )
+    await waitFor(() => expect(editor).not.toBeInTheDocument())
+    await user.click(screen.getByRole('link', { name: 'Dashboard' }))
+    await user.click(screen.getByRole('link', { name: 'New expense' }))
+    const nextEditor = await screen.findByRole('dialog', {
+      name: 'New transaction',
+    })
+    expect(within(nextEditor).getByLabelText('Financial account')).toHaveValue(
+      accountId,
+    )
+    expect(within(nextEditor).getByLabelText('Category')).toHaveValue(
+      expense.id,
+    )
+    expect(within(nextEditor).getByLabelText('Amount')).toHaveValue('')
+  })
+
+  it('duplicates an ordinary transaction as a new record', async () => {
     const user = userEvent.setup()
     show(<TransactionsPage />)
     await screen.findByText('Market')
-    await user.click(screen.getByRole('button', { name: 'New transaction' }))
-    const form = screen.getByRole('heading', {
+    await user.click(screen.getByLabelText(/Actions for transaction dated/))
+    await user.click(
+      screen.getByRole('button', { name: 'Duplicate transaction' }),
+    )
+    const heading = await screen.findByRole('heading', {
       name: 'New transaction',
-    }).parentElement!
+    })
+    const fields = within(heading.parentElement!)
+    expect(fields.getByLabelText('Amount')).toHaveValue('12.50')
+    expect(fields.getByLabelText('Description (optional)')).toHaveValue(
+      'Market',
+    )
+    await user.selectOptions(
+      fields.getByLabelText('Financial account'),
+      '52e2aa3a-9927-46ff-9601-123f96b5c79c',
+    )
+    await user.click(fields.getByRole('button', { name: 'Save transaction' }))
+    await waitFor(() =>
+      expect(api.saveTransaction).toHaveBeenCalledWith(
+        owner,
+        expect.objectContaining({ amount: '12.50', description: 'Market' }),
+        undefined,
+      ),
+    )
+  })
+  it('creates a transaction with a matching category and exact decimal input', async () => {
+    const user = userEvent.setup()
+    show(<TransactionsPage />, '/transactions?new=1')
+    const form = (
+      await screen.findByRole('heading', {
+        name: 'New transaction',
+      })
+    ).parentElement!
     const fields = within(form)
     await user.selectOptions(fields.getByLabelText('Category'), expense.id)
     await user.click(fields.getByRole('radio', { name: 'Income' }))
@@ -222,11 +378,39 @@ describe('Transaction management', () => {
       ).not.toBeInTheDocument(),
     )
   })
+  it('allows an exchange-rate override from the compact transaction form', async () => {
+    const user = userEvent.setup()
+    show(<TransactionsPage />, '/transactions?new=1')
+    const form = (
+      await screen.findByRole('heading', { name: 'New transaction' })
+    ).parentElement!
+    const fields = within(form)
+    const disclosure = fields.getByText('Exchange rate (NIO per USD)', {
+      selector: 'summary',
+    })
+    expect(disclosure.parentElement).not.toHaveAttribute('open')
+    await user.click(disclosure)
+    await user.type(
+      fields.getByLabelText('Exchange rate (NIO per USD)'),
+      '36.50',
+    )
+    await user.selectOptions(fields.getByLabelText('Category'), expense.id)
+    await user.type(fields.getByLabelText('Amount'), '12.25')
+    await user.click(fields.getByRole('button', { name: 'Save transaction' }))
+    await waitFor(() =>
+      expect(api.saveTransaction).toHaveBeenCalledWith(
+        owner,
+        expect.objectContaining({ exchange_rate: '36.50', amount: '12.25' }),
+        undefined,
+      ),
+    )
+  })
 
   it('edits a transaction and confirms deletion', async () => {
     const user = userEvent.setup()
     show(<TransactionsPage />)
     await screen.findByText('Market')
+    await user.click(screen.getByLabelText(/Actions for transaction dated/))
     await user.click(
       screen.getByRole('button', { name: /Edit transaction dated/ }),
     )
@@ -259,6 +443,7 @@ describe('Transaction management', () => {
         screen.queryByRole('heading', { name: 'Edit transaction' }),
       ).not.toBeInTheDocument(),
     )
+    await user.click(screen.getByLabelText(/Actions for transaction dated/))
     await user.click(
       screen.getByRole('button', { name: /Delete transaction dated/ }),
     )
@@ -317,7 +502,7 @@ describe('Transaction management', () => {
     api.saveCategory.mockResolvedValue(expense.id)
     show(<TransactionsPage />)
     const newTransaction = await screen.findByRole('button', {
-      name: 'New transaction',
+      name: 'Record a transaction',
     })
     await waitFor(() => expect(newTransaction).toBeEnabled())
     await user.click(newTransaction)

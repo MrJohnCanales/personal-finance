@@ -1,18 +1,10 @@
 import { useLocale } from '@/app/locale-context'
 import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  Wallet,
-  ReceiptText,
-  Plus,
-  ArrowLeftRight,
-  ArrowRight,
-  PiggyBank,
-} from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ReceiptText } from 'lucide-react'
 import { Link } from 'react-router'
 import { Card } from '@/components/ui/card'
+import { DetailSection } from '@/components/ui/detail-section'
 import { PageHeading } from '@/components/layout/page-heading'
 import { ErrorNotice } from '@/components/ui/form-controls'
 import { useAuth } from '@/features/auth/auth-context'
@@ -24,7 +16,16 @@ import {
   type DateRange,
 } from './dashboard-domain'
 import { FinancialPeriod } from '@/components/layout/financial-period'
+import type { Period } from '@/lib/financial-period'
 import { SavingsPeriodPanel } from '@/features/finances/savings-period-panel'
+import { BudgetOverview, GoalOverview } from './dashboard-plans'
+import { DashboardCustomizer } from './dashboard-customizer'
+import {
+  useDashboardLayout,
+  type DashboardSection,
+} from './dashboard-preferences'
+import { OnboardingGuide } from './onboarding-guide'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 const DashboardCharts = lazy(() =>
   import('./dashboard-charts').then((module) => ({
     default: module.DashboardCharts,
@@ -41,27 +42,9 @@ function CurrencySummary({
   const { t, money, date, count } = useLocale()
   return (
     <Card className="space-y-3 border-border/80">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
-            <Wallet size={19} aria-hidden="true" />
-          </span>
-          <h2 className="font-bold">
-            {t('Combined balance')} ? {summary.currency}
-          </h2>
-        </div>
-      </div>
-      <div className="rounded-xl bg-primary/5 p-3 sm:p-4">
-        <p className="text-sm text-muted-foreground">{t('Recorded balance')}</p>
-        <p
-          className={`mt-1 break-all text-2xl font-bold tracking-tight tabular-nums sm:text-3xl ${BigInt(summary.balance) < 0n ? 'text-destructive' : 'text-foreground'}`}
-        >
-          {money(summary.balance, summary.currency)}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t('As of {date}', { date: date(to) })}
-        </p>
-      </div>
+      <h2 className="font-semibold">
+        {t('Income vs expenses')} ({summary.currency})
+      </h2>
       <div className="grid grid-cols-2 gap-3 divide-x divide-border">
         <div className="min-w-0 pr-3">
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -101,67 +84,17 @@ function CurrencySummary({
           )}
         </span>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {count(summary.count, true)}
-      </p>
-    </Card>
-  )
-}
-
-function QuickActions() {
-  const { t } = useLocale()
-  const actions = [
-    {
-      to: '/transactions?new=1&kind=expense',
-      label: 'Record expense',
-      icon: ArrowUpRight,
-      color: 'bg-destructive/10 text-destructive',
-    },
-    {
-      to: '/transactions?new=1&kind=income',
-      label: 'Record income',
-      icon: ArrowDownLeft,
-      color: 'bg-primary/10 text-primary',
-    },
-    {
-      to: '/finances/accounts#transfers',
-      label: 'Transfer money',
-      icon: ArrowLeftRight,
-      color: 'bg-muted text-foreground',
-    },
-    {
-      to: '/finances/savings?operation=contribution',
-      label: 'Save money',
-      icon: PiggyBank,
-      color: 'bg-primary/10 text-primary',
-    },
-  ] as const
-  return (
-    <div
-      role="group"
-      aria-label={t('Quick actions')}
-      className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4"
-    >
-      {actions.map(({ to, label, icon: Icon, color }) => (
-        <Link
-          key={to}
-          to={to}
-          className="flex min-w-0 flex-col items-center gap-2 rounded-2xl border border-border bg-card px-2 py-3 text-center text-xs font-semibold shadow-sm transition-colors hover:border-primary/50 hover:bg-muted/60 sm:flex-row sm:gap-3 sm:px-4 sm:py-4 sm:text-left sm:text-sm"
+      <DetailSection title={t('Recorded transaction balance')}>
+        <p
+          className={`break-words text-lg font-semibold tabular-nums ${BigInt(summary.balance) < 0n ? 'text-destructive' : ''}`}
         >
-          <span
-            className={`grid size-10 shrink-0 place-items-center rounded-xl ${color}`}
-          >
-            <Icon size={21} aria-hidden="true" />
-          </span>
-          <span className="min-w-0 break-words">{t(label)}</span>
-          <ArrowRight
-            size={17}
-            className="ml-auto hidden shrink-0 text-muted-foreground lg:block"
-            aria-hidden="true"
-          />
-        </Link>
-      ))}
-    </div>
+          {money(summary.balance, summary.currency)}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {t('As of {date}', { date: date(to) })} · {count(summary.count, true)}
+        </p>
+      </DetailSection>
+    </Card>
   )
 }
 
@@ -203,7 +136,8 @@ function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
                     {row.description || row.category}
                   </p>
                   <p className="break-words text-xs text-muted-foreground">
-                    {row.category} · {date(row.date)}
+                    {row.description && `${row.category} · `}
+                    {date(row.date)}
                   </p>
                 </div>
                 <p
@@ -224,12 +158,6 @@ function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
             aria-hidden="true"
           />
           <p className="font-medium">{t('No transactions in this period')}</p>
-          <Link
-            to="/transactions?new=1"
-            className="text-sm text-primary hover:underline"
-          >
-            {t('Record a transaction')}
-          </Link>
         </div>
       )}
     </Card>
@@ -237,40 +165,92 @@ function RecentTransactions({ rows }: { rows: DashboardSnapshot['recent'] }) {
 }
 
 function Dashboard({ owner }: { owner: string }) {
-  const { t } = useLocale()
+  const { t, privateAmounts } = useLocale()
+  const { layout, update } = useDashboardLayout(owner)
   const [range, setRange] = useState<DateRange>(() => presetRange('this-month'))
+  const [period, setPeriod] = useState<Period>('this-month')
+  const visible = layout.filter((item) => item.visible)
+  const needsDashboard = visible.some((item) =>
+    ['cash-flow', 'recent', 'charts'].includes(item.id),
+  )
   const query = useQuery({
     queryKey: dashboardKey(owner, range),
     queryFn: ({ signal }) => loadDashboard(owner, range, signal),
+    enabled: needsDashboard,
   })
+  const sections: Record<DashboardSection, React.ReactNode> = {
+    balances: <SavingsPeriodPanel owner={owner} range={range} compact />,
+    'cash-flow': query.isSuccess ? (
+      <div className="space-y-2">
+        <div className="grid gap-4">
+          {query.data.summaries.map((summary) => (
+            <CurrencySummary
+              key={summary.currency}
+              summary={summary}
+              to={range.to}
+            />
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t('Combined USD and NIO activity using recorded exchange rates.')}{' '}
+          <Link to="/settings" className="font-medium text-primary underline">
+            {t('Currency preferences')}
+          </Link>
+        </p>
+      </div>
+    ) : query.isPending ? (
+      <LoadingSkeleton label={t('Loading your financial overview...')} />
+    ) : null,
+    recent: query.isSuccess ? (
+      <RecentTransactions rows={query.data.recent} />
+    ) : query.isPending ? (
+      <LoadingSkeleton label={t('Loading transactions...')} kind="list" />
+    ) : null,
+    budgets: <BudgetOverview owner={owner} />,
+    goals: <GoalOverview owner={owner} />,
+    charts: query.isSuccess && (
+      <DetailSection title={t('Financial activity')}>
+        {privateAmounts ? (
+          <p className="p-3 text-sm text-muted-foreground">
+            {t('Financial charts are hidden in privacy mode.')}
+          </p>
+        ) : (
+          <Suspense
+            fallback={
+              <LoadingSkeleton label={t('Loading charts...')} kind="chart" />
+            }
+          >
+            <DashboardCharts
+              snapshot={query.data}
+              currency={query.data.summaries[0].currency}
+              range={range}
+            />
+          </Suspense>
+        )}
+      </DetailSection>
+    ),
+  }
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeading
-          title={t('Dashboard')}
-          description={t('An overview of your personal finances.')}
-        />
-        <Link
-          to="/transactions?new=1"
-          className="hidden min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground sm:inline-flex"
-        >
-          <Plus size={18} aria-hidden="true" /> {t('New transaction')}
-        </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageHeading title={t('Dashboard')} />
+        <DashboardCustomizer layout={layout} onChange={update} />
       </div>
-      <QuickActions />
-      <FinancialPeriod
-        range={range}
-        onChange={setRange}
-        ariaLabel={t('Dashboard period')}
-      />
-      {query.isPending ? (
-        <Card
-          role="status"
-          className="py-10 text-center text-sm text-muted-foreground"
-        >
-          {t('Loading your financial overview...')}
-        </Card>
-      ) : query.isError ? (
+      <OnboardingGuide owner={owner} />
+      {visible.some((item) =>
+        ['balances', 'cash-flow', 'recent', 'charts'].includes(item.id),
+      ) && (
+        <FinancialPeriod
+          range={range}
+          initialPeriod={period}
+          onChange={(nextRange, nextPeriod) => {
+            setRange(nextRange)
+            setPeriod(nextPeriod)
+          }}
+          ariaLabel={t('Dashboard period')}
+        />
+      )}
+      {needsDashboard && query.isError && (
         <div className="space-y-2">
           <ErrorNotice
             message={query.error.message}
@@ -285,72 +265,37 @@ function Dashboard({ owner }: { owner: string }) {
             </Link>
           )}
         </div>
-      ) : (
-        <>
-          <div className="grid gap-4">
-            {query.data.summaries.map((summary) => (
-              <CurrencySummary
-                key={summary.currency}
-                summary={summary}
-                to={range.to}
-              />
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t('Combined USD and NIO activity using recorded exchange rates.')}{' '}
-            <Link to="/settings" className="font-medium text-primary underline">
-              {t('Currency preferences')}
-            </Link>
-          </p>
-        </>
       )}
-      <SavingsPeriodPanel owner={owner} range={range} />
-      <Link
-        to="/finances/accounts"
-        className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/50 hover:bg-muted/40 sm:p-4"
-      >
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-          <Wallet size={21} aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-sm font-semibold">{t('Account balances')}</p>
-          <p className="text-xs text-muted-foreground">
-            {t('Total balances include available funds and reserved savings.')}
-          </p>
-        </div>
-        <ArrowRight
-          size={19}
-          className="shrink-0 text-primary"
-          aria-hidden="true"
-        />
-      </Link>
-      {query.isSuccess && (
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <div className="min-w-0 xl:order-2">
-            <RecentTransactions rows={query.data.recent} />
-          </div>
-          <div className="min-w-0 space-y-4 xl:order-1">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold">
-                {t('Financial activity')}
-              </h2>
-            </div>
-            <Suspense
-              fallback={
-                <Card role="status" className="text-sm text-muted-foreground">
-                  {t('Loading charts...')}
-                </Card>
-              }
+      {!visible.length && (
+        <Card className="text-sm text-muted-foreground">
+          {t(
+            'Your dashboard is empty. Choose sections using Customize dashboard.',
+          )}
+        </Card>
+      )}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        {visible.map((item, index) => {
+          if (!sections[item.id]) return null
+          const pairedSection =
+            item.id === 'budgets'
+              ? 'goals'
+              : item.id === 'goals'
+                ? 'budgets'
+                : null
+          const paired =
+            pairedSection &&
+            (visible[index - 1]?.id === pairedSection ||
+              visible[index + 1]?.id === pairedSection)
+          return (
+            <div
+              key={item.id}
+              className={paired ? 'min-w-0' : 'min-w-0 lg:col-span-2'}
             >
-              <DashboardCharts
-                snapshot={query.data}
-                currency={query.data.summaries[0].currency}
-                range={range}
-              />
-            </Suspense>
-          </div>
-        </div>
-      )}
+              {sections[item.id]}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

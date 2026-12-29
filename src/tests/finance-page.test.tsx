@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, Routes, Route, Outlet } from 'react-router'
+import { Link, MemoryRouter, Routes, Route, Outlet } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '@/app/locale-provider'
 import { AccountsPage } from '@/features/finances/accounts-page'
@@ -160,10 +160,59 @@ beforeEach(() => {
   api.setRecurringActive.mockResolvedValue(undefined)
 })
 describe('Finance management', () => {
+  it('keeps account setup available when a global transfer shortcut has no eligible account pair', async () => {
+    api.listAccounts.mockResolvedValue([cash])
+    show(<AccountsPage />, '/?operation=transfer')
+    expect(
+      await screen.findByText(
+        'Create two accounts in the same currency to record a transfer.',
+      ),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'New account' })).toBeEnabled(),
+    )
+    expect(
+      screen.queryByRole('heading', { name: 'New transfer' }),
+    ).not.toBeInTheDocument()
+  })
+  it('opens a savings expense from a shortcut while already on the savings page', async () => {
+    const user = userEvent.setup()
+    show(
+      <>
+        <Link
+          to="/?operation=expense"
+          state={{ savingsShortcut: 'new-expense' }}
+        >
+          Savings shortcut
+        </Link>
+        <SavingsPage />
+      </>,
+    )
+    await screen.findByRole('heading', { name: 'Savings' })
+    await user.click(screen.getByRole('link', { name: 'Savings shortcut' }))
+    const editor = await screen.findByRole('dialog', {
+      name: 'Pay from savings',
+    })
+    await user.click(
+      within(editor).getByRole('button', { name: 'Close transaction' }),
+    )
+    await waitFor(() => expect(editor).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: 'Savings' })).toBeInTheDocument()
+  })
   it('creates a localized account and a transfer', async () => {
     const user = userEvent.setup()
     localStorage.setItem('personal-finance-language', 'es')
-    show(<AccountsPage />)
+    show(
+      <>
+        <Link
+          to="/?operation=transfer"
+          state={{ transferShortcut: 'new-transfer' }}
+        >
+          Transfer shortcut
+        </Link>
+        <AccountsPage />
+      </>,
+    )
     await screen.findByText('Cash one')
     const cashCard = screen
       .getByText('Cash one')
@@ -172,6 +221,13 @@ describe('Finance management', () => {
     expect(within(cashCard).getByText('Saldo disponible')).toBeInTheDocument()
     expect(within(cashCard).getByText('Ahorros reservados')).toBeInTheDocument()
     expect(await within(cashCard).findByText('NIO 2.50')).toBeInTheDocument()
+    await user.click(within(cashCard).getByLabelText('Acciones para Cash one'))
+    expect(
+      within(cashCard).getByRole('link', {
+        name: 'Registrar una transacción para Cash one',
+      }),
+    ).toHaveAttribute('href', `/transactions?new=1&account=${cash.id}`)
+    await user.click(within(cashCard).getByLabelText('Acciones para Cash one'))
     expect(
       screen.getByRole('link', { name: 'Revisar transacciones sin asignar' }),
     ).toHaveAttribute('href', '/transactions?account=unassigned')
@@ -195,9 +251,7 @@ describe('Finance management', () => {
         screen.queryByRole('heading', { name: 'Nueva cuenta' }),
       ).not.toBeInTheDocument(),
     )
-    await user.click(
-      screen.getByRole('button', { name: 'Nueva transferencia' }),
-    )
+    await user.click(screen.getByRole('link', { name: 'Transfer shortcut' }))
     await user.selectOptions(screen.getByLabelText('Cuenta de origen'), cash.id)
     await user.selectOptions(
       screen.getByLabelText('Cuenta de destino'),
@@ -311,6 +365,7 @@ describe('Finance management', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled()
+    await user.click(within(card).getByLabelText('Actions for Rent'))
     await user.click(within(card).getByRole('button', { name: 'Edit Rent' }))
     expect(screen.getByLabelText('Financial account')).toHaveValue('')
     await user.selectOptions(
@@ -376,6 +431,12 @@ describe('Finance management', () => {
     const card = (
       await screen.findByText('Emergency fund')
     ).closest<HTMLElement>('[data-slot=card]')!
+    const accountDetails = screen.getByText('Ahorros por cuenta (NIO)', {
+      selector: 'summary',
+    })
+    expect(accountDetails.parentElement).not.toHaveAttribute('open')
+    await user.click(accountDetails)
+    expect(accountDetails.parentElement).toHaveAttribute('open')
     expect(within(card).getByText('20.00%')).toBeInTheDocument()
     expect(
       within(card).getByText(/Ahorros registrados anteriormente/),
@@ -408,14 +469,25 @@ describe('Finance management', () => {
   })
   it('opens a contribution using the account shortcut and records a cross-account withdrawal', async () => {
     const user = userEvent.setup()
-    show(<SavingsPage />, '/?operation=contribution&account=' + cash.id)
+    show(
+      <>
+        <Link
+          to="/?operation=withdrawal"
+          state={{ savingsShortcut: 'new-withdrawal' }}
+        >
+          Withdrawal shortcut
+        </Link>
+        <SavingsPage />
+      </>,
+      '/?operation=contribution&account=' + cash.id,
+    )
     await screen.findByRole('heading', { name: 'Save money' })
     expect(screen.getByLabelText('Available funds account')).toHaveValue(
       cash.id,
     )
     expect(screen.getByLabelText('Savings account')).toHaveValue(cash.id)
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    await user.click(screen.getByRole('button', { name: 'Withdraw savings' }))
+    await user.click(screen.getByRole('link', { name: 'Withdrawal shortcut' }))
     await user.selectOptions(screen.getByLabelText('Savings account'), cash.id)
     await user.selectOptions(
       screen.getByLabelText('Available funds account'),
@@ -457,9 +529,8 @@ describe('Finance management', () => {
       { account_id: cash.id, goal_id: null, reserved: '1000' },
     ])
     const user = userEvent.setup()
-    show(<SavingsPage />)
+    show(<SavingsPage />, '/?operation=expense')
     await screen.findByText('Initial savings')
-    await user.click(screen.getByRole('button', { name: 'Pay from savings' }))
     await user.type(screen.getByLabelText('Amount'), '3.25')
     await user.selectOptions(
       screen.getByLabelText('Financial account'),
@@ -485,6 +556,7 @@ describe('Finance management', () => {
         screen.queryByRole('heading', { name: 'Pay from savings' }),
       ).not.toBeInTheDocument(),
     )
+    await user.click(screen.getByLabelText('Actions for Initial savings'))
     await user.click(
       screen.getByRole('button', { name: 'Edit Initial savings' }),
     )
@@ -504,6 +576,7 @@ describe('Finance management', () => {
         screen.queryByRole('heading', { name: 'Edit savings contribution' }),
       ).not.toBeInTheDocument(),
     )
+    await user.click(screen.getByLabelText('Actions for Initial savings'))
     await user.click(
       screen.getByRole('button', { name: 'Delete Initial savings' }),
     )

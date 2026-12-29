@@ -10,6 +10,7 @@ import { useLocale } from '@/app/locale-context'
 import type { Budget } from '@/lib/database.types'
 import { decimalAmount } from '@/lib/money'
 import { localToday } from '@/lib/financial-period'
+import { formatPercent } from '@/features/reports/report-domain'
 import {
   categoryKey,
   listCategories,
@@ -17,6 +18,7 @@ import {
 import type { Category } from '@/features/transactions/transaction-domain'
 import {
   budgetSchema,
+  compareBudgetUsage,
   progressWidth,
   type BudgetValues,
 } from './finance-domain'
@@ -62,7 +64,7 @@ function BudgetForm({
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<BudgetValues>({
     resolver: zodResolver(budgetSchema(language)),
     defaultValues: {
@@ -74,6 +76,7 @@ function BudgetForm({
   })
   return (
     <FormCard
+      dirty={isDirty}
       title={record ? 'Edit budget' : 'New budget'}
       onSubmit={handleSubmit(onSave)}
       onCancel={onCancel}
@@ -112,7 +115,7 @@ function BudgetForm({
 
 export function BudgetsPage() {
   const owner = useOutletContext<string>(),
-    { t, money } = useLocale()
+    { t, money, language, conceal, privateAmounts } = useLocale()
   const [month, setMonth] = useState(localToday().slice(0, 7))
   const categories = useQuery({
     queryKey: categoryKey(owner),
@@ -129,9 +132,17 @@ export function BudgetsPage() {
   const editor = useFinanceEditor<Budget, BudgetValues>(
     owner,
     'budgets',
-    (values, record) => saveBudget(owner, values, record?.id),
+    (values, record, undo) =>
+      saveBudget(owner, values, record?.id, ...(undo ? ([undo] as const) : [])),
   )
-  const rows = budgets.data?.filter((row) => row.month === month + '-01') ?? []
+  const rows = (budgets.data ?? [])
+    .filter((row) => row.month === month + '-01')
+    .map((row) => ({
+      ...row,
+      limit: BigInt(row.limit_minor),
+      spent: spending.data?.find((item) => item.id === row.id)?.spent,
+    }))
+    .sort(compareBudgetUsage)
   const expenseCategories =
     categories.data?.filter((row) => row.kind === 'expense') ?? []
   const busy = !!(editor.editing || editor.deleting)
@@ -194,7 +205,7 @@ export function BudgetsPage() {
       {editor.deleting && (
         <DeleteConfirmation
           onCancel={editor.cancel}
-          onConfirm={() => editor.removal.mutate(editor.deleting!.id)}
+          onConfirm={editor.confirmDelete}
           pending={editor.removal.isPending}
           error={editor.removal.error?.message}
         />
@@ -224,22 +235,42 @@ export function BudgetsPage() {
               categories.data?.find(
                 (category) => category.id === row.category_id,
               )?.name ?? t('Category')
-            const spentValue = spending.data?.find(
-              (item) => item.id === row.id,
-            )?.spent
-            const spent = spentValue === undefined ? null : BigInt(spentValue)
-            const limit = BigInt(row.limit_minor)
+            const spent = row.spent === undefined ? null : BigInt(row.spent)
+            const limit = row.limit
             const remaining = spent === null ? null : limit - spent
             return (
               <Card key={row.id} className="space-y-4 min-w-0">
+                <h3 className="font-semibold break-words">{name}</h3>
+                {remaining !== null && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p
+                        className={`text-sm ${remaining < 0n ? 'text-destructive' : 'text-muted-foreground'}`}
+                      >
+                        {t(remaining < 0n ? 'Over budget' : 'Remaining')}
+                      </p>
+                      <p
+                        className={`break-words text-2xl font-semibold tracking-tight tabular-nums ${remaining < 0n ? 'text-destructive' : ''}`}
+                      >
+                        {money(
+                          remaining < 0n ? -remaining : remaining,
+                          row.currency,
+                        )}
+                      </p>
+                    </div>
+                    {spent !== null && (
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${remaining < 0n ? 'bg-destructive/10 text-destructive' : 'bg-muted text-primary'}`}
+                      >
+                        {conceal(
+                          formatPercent(spent, limit, language) ?? '0.00%',
+                        )}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-wrap justify-between gap-2">
-                  <h3 className="font-semibold break-words">{name}</h3>
-                  <span className="text-sm font-medium text-muted-foreground">
-                    {row.currency}
-                  </span>
-                </div>
-                <div className="flex flex-wrap justify-between gap-2">
-                  <p className="break-all font-semibold">
+                  <p className="break-all text-sm text-muted-foreground">
                     {t('Spent')}{' '}
                     {spent === null ? '—' : money(spent, row.currency)}
                   </p>
@@ -247,7 +278,7 @@ export function BudgetsPage() {
                     {t('Budget limit')} {money(limit, row.currency)}
                   </p>
                 </div>
-                {spent !== null && (
+                {spent !== null && !privateAmounts && (
                   <div
                     aria-hidden="true"
                     className="h-2 rounded-full bg-muted overflow-hidden"
@@ -257,17 +288,6 @@ export function BudgetsPage() {
                       style={{ width: progressWidth(spent, limit) }}
                     />
                   </div>
-                )}
-                {remaining !== null && (
-                  <p
-                    className={`text-sm break-all ${remaining < 0n ? 'text-destructive' : 'text-muted-foreground'}`}
-                  >
-                    {t(remaining < 0n ? 'Over budget' : 'Remaining')}{' '}
-                    {money(
-                      remaining < 0n ? -remaining : remaining,
-                      row.currency,
-                    )}
-                  </p>
                 )}
                 <RecordActions
                   name={name}

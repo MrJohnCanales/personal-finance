@@ -1,5 +1,7 @@
 import { parseExchangeRate } from '@/lib/exchange-rate'
 import { supabase } from '@/lib/supabase'
+import { deleteOwnedRecord, updateWithUndo } from '@/lib/undo-record'
+import type { RegisterUndo } from '@/app/undo-context'
 import { checkSavingsError } from '@/features/finances/finance-domain'
 import {
   pageSize,
@@ -55,7 +57,10 @@ export async function saveCategory(
   owner: string,
   values: CategoryValues,
   id?: string,
+  undo?: RegisterUndo,
 ) {
+  if (id && undo)
+    return updateWithUndo(owner, 'categories', id, values, undo, checkError)
   const table = database().from('categories')
   const query = id
     ? table.update(values).eq('user_id', owner).eq('id', id)
@@ -66,14 +71,12 @@ export async function saveCategory(
   return data.id
 }
 
-export async function deleteCategory(owner: string, id: string) {
-  const { error } = await database()
-    .from('categories')
-    .delete()
-    .eq('user_id', owner)
-    .eq('id', id)
-    .select('id')
-    .single()
+export async function deleteCategory(
+  owner: string,
+  id: string,
+  expected?: Category,
+) {
+  const error = await deleteOwnedRecord(owner, 'categories', id, expected)
   checkError(error, 'Unable to delete category.')
 }
 
@@ -122,6 +125,7 @@ export async function saveTransaction(
   funding?:
     | { from_savings: true; savings_goal_id: string | null }
     | { from_savings: false; savings_goal_id: null },
+  undo?: RegisterUndo,
 ) {
   const { amount, account_id, exchange_rate, ...fields } = values
   if (!account_id) throw new Error('Select an account.')
@@ -141,6 +145,8 @@ export async function saveTransaction(
     account_id,
     ...funding,
   }
+  if (id && undo)
+    return updateWithUndo(owner, 'transactions', id, record, undo, checkError)
   const table = database().from('transactions')
   const query = id
     ? table.update(record).eq('user_id', owner).eq('id', id)
@@ -151,14 +157,12 @@ export async function saveTransaction(
   return data.id
 }
 
-export async function deleteTransaction(owner: string, id: string) {
-  const { error } = await database()
-    .from('transactions')
-    .delete()
-    .eq('user_id', owner)
-    .eq('id', id)
-    .select('id')
-    .single()
+export async function deleteTransaction(
+  owner: string,
+  id: string,
+  expected?: object,
+) {
+  const error = await deleteOwnedRecord(owner, 'transactions', id, expected)
   checkError(error, 'Unable to delete transaction.')
 }
 

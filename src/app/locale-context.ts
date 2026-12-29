@@ -11,6 +11,7 @@ import {
 import { formatCalendarDate, chartLabel } from '@/lib/financial-period'
 import { formatMoney } from '@/lib/money'
 import type { Currency, TransactionKind } from '@/lib/database.types'
+import { usePrivacy } from './privacy-context'
 
 export const LocaleContext = createContext<{
   language: Language
@@ -19,10 +20,13 @@ export const LocaleContext = createContext<{
 
 export function useLocale() {
   const { language, setLanguage } = useContext(LocaleContext)
+  const { hidden } = usePrivacy()
   const locale = locales[language]
   return {
     language,
     locale,
+    privateAmounts: hidden,
+    conceal: (value: string) => (hidden ? '••••' : value),
     setLanguage,
     t: (message: Message, values?: MessageValues) =>
       translate(language, message, values),
@@ -38,6 +42,8 @@ export function useLocale() {
     chartLabel: (date: number, granularity: 'day' | 'month' | 'year') =>
       chartLabel(date, granularity, language),
     money: (minor: string | number | bigint, currency: Currency) =>
-      formatMoney(String(minor), currency, language),
+      hidden
+        ? `${currency} ••••`
+        : formatMoney(String(minor), currency, language),
   }
 }

@@ -1,7 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Pencil, Plus, Trash2, Inbox } from 'lucide-react'
 import { useLocale } from '@/app/locale-context'
+import { useUnsavedChanges } from '@/app/unsaved-changes-context'
 import { Card } from '@/components/ui/card'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
+import { ActionMenu } from '@/components/ui/action-menu'
 import {
   Button,
   ErrorNotice,
@@ -22,8 +25,8 @@ export function SectionHeading({
 }: {
   title: Message
   description?: Message
-  action: Message
-  onAdd: () => void
+  action?: Message
+  onAdd?: () => void
   disabled?: boolean
 }) {
   const { t } = useLocale()
@@ -35,10 +38,12 @@ export function SectionHeading({
           <p className="text-sm text-muted-foreground">{t(description)}</p>
         )}
       </div>
-      <Button variant="primary" onClick={onAdd} disabled={disabled}>
-        <Plus size={17} aria-hidden="true" />
-        {t(action)}
-      </Button>
+      {action && onAdd && (
+        <Button variant="primary" onClick={onAdd} disabled={disabled}>
+          <Plus size={17} aria-hidden="true" />
+          {t(action)}
+        </Button>
+      )}
     </div>
   )
 }
@@ -50,6 +55,7 @@ export function FormCard({
   onCancel,
   pending,
   error,
+  dirty,
 }: {
   title: Message
   children: ReactNode
@@ -57,8 +63,10 @@ export function FormCard({
   onCancel?: () => void
   pending: boolean
   error?: string
+  dirty: boolean
 }) {
   const { t } = useLocale()
+  const { confirmDiscard } = useUnsavedChanges(dirty)
   const formRef = useRef<HTMLFormElement>(null)
   useEffect(() => {
     const form = formRef.current
@@ -80,7 +88,12 @@ export function FormCard({
         {error && <ErrorNotice message={error} />}
         <div className="flex flex-wrap justify-end gap-2">
           {onCancel && (
-            <Button onClick={onCancel} disabled={pending}>
+            <Button
+              onClick={() => {
+                if (confirmDiscard()) onCancel()
+              }}
+              disabled={pending}
+            >
               {t('Cancel')}
             </Button>
           )}
@@ -98,17 +111,19 @@ export function RecordActions({
   onDelete,
   name,
   disabled,
+  inMenu = false,
 }: {
   onEdit: () => void
   onDelete: () => void
   name: string
   disabled?: boolean
+  inMenu?: boolean
 }) {
   const { t } = useLocale()
-  return (
-    <div className="flex shrink-0 flex-wrap gap-1">
+  const actions = (
+    <div className="grid gap-1">
       <Button
-        className="px-3"
+        className="w-full justify-start border-0 px-3"
         aria-label={t('Edit {name}', { name })}
         onClick={onEdit}
         disabled={disabled}
@@ -117,7 +132,7 @@ export function RecordActions({
         {t('Edit')}
       </Button>
       <Button
-        className="px-3"
+        className="w-full justify-start border-0 px-3"
         aria-label={t('Delete {name}', { name })}
         variant="danger"
         onClick={onDelete}
@@ -127,6 +142,11 @@ export function RecordActions({
         {t('Delete')}
       </Button>
     </div>
+  )
+  return inMenu ? (
+    actions
+  ) : (
+    <ActionMenu label={t('Actions for {name}', { name })}>{actions}</ActionMenu>
   )
 }
 export function DeleteConfirmation({
@@ -162,7 +182,7 @@ export function DeleteConfirmation({
 
 export function LoadingRecords() {
   const { t } = useLocale()
-  return <Card role="status">{t('Loading financial records...')}</Card>
+  return <LoadingSkeleton label={t('Loading financial records...')} />
 }
 
 export function CurrencyField({

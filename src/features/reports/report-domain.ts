@@ -1,6 +1,7 @@
 import {
   differenceInCalendarDays,
   endOfMonth,
+  endOfYear,
   format,
   parseISO,
   startOfMonth,
@@ -13,6 +14,7 @@ import type { Currency } from '@/lib/database.types'
 import { displayAmount } from '@/lib/money'
 import type { Language } from '@/lib/i18n'
 import type { DateRange, Period } from '@/lib/financial-period'
+import type { TransactionKind } from '@/lib/database.types'
 
 export const granularities = ['month', 'year'] as const
 export type Granularity = (typeof granularities)[number]
@@ -21,6 +23,36 @@ export type ReportSelection = {
   period: Period
   currency: Currency | null
   granularity: Granularity
+}
+
+export function reportTransactionsLink(
+  range: DateRange,
+  category?: { id: string; kind: TransactionKind },
+) {
+  const params = new URLSearchParams({ to: range.to })
+  if (range.from) params.set('from', range.from)
+  if (category) {
+    params.set('category', category.id)
+    params.set('filterKind', category.kind)
+  }
+  return `/transactions?${params}`
+}
+
+export function reportBucketRange(
+  date: string,
+  granularity: Granularity,
+  selection: DateRange,
+): DateRange {
+  const end = format(
+    granularity === 'month'
+      ? endOfMonth(parseISO(date))
+      : endOfYear(parseISO(date)),
+    'yyyy-MM-dd',
+  )
+  return {
+    from: selection.from && selection.from > date ? selection.from : date,
+    to: selection.to < end ? selection.to : end,
+  }
 }
 
 export function previousRange(

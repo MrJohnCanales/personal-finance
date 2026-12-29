@@ -9,6 +9,7 @@ import type { Session } from '@supabase/supabase-js'
 import { AuthContext } from '@/features/auth/auth-context'
 import { LocaleProvider } from '@/app/locale-provider'
 import { ReportsPage } from '@/features/reports/reports-page'
+import { PrivacyContext } from '@/app/privacy-context'
 import { presetRange } from '@/lib/financial-period'
 import {
   previousRange,
@@ -79,7 +80,7 @@ const snapshot: ReportSnapshot = {
   ],
 }
 
-function show() {
+function show(hidden = false) {
   const session: Session = {
     access_token: 'test',
     refresh_token: 'test',
@@ -104,7 +105,9 @@ function show() {
           value={{ session, configured: true, loading: false }}
         >
           <LocaleProvider>
-            <ReportsPage />
+            <PrivacyContext.Provider value={{ hidden, toggle: () => {} }}>
+              <ReportsPage />
+            </PrivacyContext.Provider>
           </LocaleProvider>
         </AuthContext.Provider>
       </QueryClientProvider>
@@ -129,6 +132,38 @@ beforeEach(() => {
 })
 
 describe('Reports view', () => {
+  it('links a category to its original-currency transaction history and hides report amounts in privacy mode', async () => {
+    show(true)
+    const link = await screen.findByRole('link', { name: 'Groceries' })
+    const url = new URL(link.getAttribute('href')!, 'http://localhost')
+    expect(url.pathname).toBe('/transactions')
+    expect(url.searchParams.get('category')).toBe(snapshot.categories[0].id)
+    expect(url.searchParams.get('filterKind')).toBe('expense')
+    expect(url.searchParams.get('currency')).toBeNull()
+    expect(url.searchParams.get('from')).toBe(presetRange('this-month').from)
+    expect(
+      screen.getByText('Financial charts are hidden in privacy mode.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('USD 180,143,985,094,819.82'),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('50.00%')).not.toBeInTheDocument()
+    expect(screen.getAllByText('USD ••••').length).toBeGreaterThan(0)
+  })
+  it('keeps period, currency and trend grouping in one report-control card', async () => {
+    show()
+    const period = await screen.findByLabelText('Report period')
+    const card = period.closest('[data-slot=card]')
+    expect(card).not.toBeNull()
+    expect(
+      screen
+        .getByRole('group', { name: 'Report currency' })
+        .closest('[data-slot=card]'),
+    ).toBe(card)
+    expect(
+      screen.getByLabelText('Trend grouping').closest('[data-slot=card]'),
+    ).toBe(card)
+  })
   it('localizes report headings, grouping, percentages and error messages while preserving financial values and category names', async () => {
     localStorage.setItem('personal-finance-language', 'es')
     show()
@@ -154,7 +189,20 @@ describe('Reports view', () => {
     expect(within(savings).getAllByText('USD 200.00').length).toBeGreaterThan(0)
   })
   it('renders exact summaries, comparison, category shares and report details', async () => {
+    const user = userEvent.setup()
     show()
+    const tables = await screen.findByText('Detailed report tables', {
+      selector: 'summary',
+    })
+    expect(tables.parentElement).not.toHaveAttribute('open')
+    await user.click(tables)
+    expect(tables.parentElement).toHaveAttribute('open')
+    const savingsDisclosure = screen.getByText('Savings activity', {
+      selector: 'summary',
+    })
+    expect(savingsDisclosure.parentElement).not.toHaveAttribute('open')
+    await user.click(savingsDisclosure)
+    expect(savingsDisclosure.parentElement).toHaveAttribute('open')
     expect(
       await screen.findByRole('heading', { name: 'Period comparison' }),
     ).toBeInTheDocument()

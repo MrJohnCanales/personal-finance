@@ -1,11 +1,14 @@
 import { useLocale } from '@/app/locale-context'
 import { Card } from '@/components/ui/card'
+import { Link } from 'react-router'
 import { chartDate, type DateRange } from '@/lib/financial-period'
 import type { Message } from '@/lib/i18n'
 import {
   formatPercent,
   savingsRate,
   savingsRateChange,
+  reportBucketRange,
+  reportTransactionsLink,
   type ReportSnapshot,
 } from './report-domain'
 import type { Currency, TransactionKind } from '@/lib/database.types'
@@ -25,7 +28,7 @@ function MoneyChange({
   currency: Currency
   relative: boolean
 }) {
-  const { money, language } = useLocale()
+  const { money, language, conceal } = useLocale()
   const difference = BigInt(current) - BigInt(previous)
   const share = relative
     ? formatPercent(difference, BigInt(previous), language)
@@ -39,7 +42,7 @@ function MoneyChange({
       {share !== null && (
         <p className="text-xs text-muted-foreground">
           {difference > 0n ? '+' : ''}
-          {share}
+          {conceal(share)}
         </p>
       )}
     </div>
@@ -53,7 +56,7 @@ export function ComparisonTable({
   report: ReportSnapshot
   previousRange: DateRange | null
 }) {
-  const { t, money, date, language, number } = useLocale()
+  const { t, money, date, language, number, conceal } = useLocale()
   const { current, previous, currency } = report
   const metrics: { key: 'income' | 'expenses' | 'net'; label: Message }[] = [
     { key: 'income', label: 'Income' },
@@ -125,13 +128,16 @@ export function ComparisonTable({
                     {t('Cash flow savings rate')}
                   </th>
                   <td className={cellClass}>
-                    {savingsRate(current, language) ?? t('N/A')}
+                    {conceal(savingsRate(current, language) ?? t('N/A'))}
                   </td>
                   <td className={cellClass}>
-                    {savingsRate(previous, language) ?? t('N/A')}
+                    {conceal(savingsRate(previous, language) ?? t('N/A'))}
                   </td>
                   <td className={cellClass}>
-                    {savingsRateChange(current, previous, language) ?? t('N/A')}
+                    {conceal(
+                      savingsRateChange(current, previous, language) ??
+                        t('N/A'),
+                    )}
                   </td>
                 </tr>
                 <tr>
@@ -168,8 +174,14 @@ export function ComparisonTable({
   )
 }
 
-export function TrendTable({ report }: { report: ReportSnapshot }) {
-  const { t, money, chartLabel, language, number } = useLocale()
+export function TrendTable({
+  report,
+  range,
+}: {
+  report: ReportSnapshot
+  range: DateRange
+}) {
+  const { t, money, chartLabel, language, number, conceal } = useLocale()
   return (
     <Card className="min-w-0 space-y-3">
       <h2 className="font-semibold">
@@ -212,7 +224,14 @@ export function TrendTable({ report }: { report: ReportSnapshot }) {
                     scope="row"
                     className="px-3 py-3 text-left font-medium whitespace-nowrap"
                   >
-                    {chartLabel(chartDate(row.date), report.granularity)}
+                    <Link
+                      className="text-primary hover:underline"
+                      to={reportTransactionsLink(
+                        reportBucketRange(row.date, report.granularity, range),
+                      )}
+                    >
+                      {chartLabel(chartDate(row.date), report.granularity)}
+                    </Link>
                   </th>
                   <td className={cellClass}>
                     {money(row.income, report.currency)}
@@ -224,7 +243,7 @@ export function TrendTable({ report }: { report: ReportSnapshot }) {
                     {money(row.net, report.currency)}
                   </td>
                   <td className={cellClass}>
-                    {savingsRate(row, language) ?? t('N/A')}
+                    {conceal(savingsRate(row, language) ?? t('N/A'))}
                   </td>
                   <td className={cellClass}>{number(row.count)}</td>
                 </tr>
@@ -245,7 +264,7 @@ export function TrendTable({ report }: { report: ReportSnapshot }) {
                   {money(report.current.net, report.currency)}
                 </td>
                 <td className={cellClass}>
-                  {savingsRate(report.current, language) ?? t('N/A')}
+                  {conceal(savingsRate(report.current, language) ?? t('N/A'))}
                 </td>
                 <td className={cellClass}>{number(report.current.count)}</td>
               </tr>
@@ -264,11 +283,13 @@ export function TrendTable({ report }: { report: ReportSnapshot }) {
 export function CategoryBreakdown({
   report,
   kind,
+  range,
 }: {
   report: ReportSnapshot
   kind: TransactionKind
+  range: DateRange
 }) {
-  const { t, money, language, count } = useLocale()
+  const { t, money, language, count, conceal, privateAmounts } = useLocale()
   const categories = report.categories.filter(
     (category) => category.kind === kind,
   )
@@ -298,9 +319,12 @@ export function CategoryBreakdown({
               <li key={category.id} className="space-y-1.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-medium">
+                    <Link
+                      to={reportTransactionsLink(range, category)}
+                      className="break-words text-sm font-medium text-primary hover:underline"
+                    >
                       {category.name}
-                    </p>
+                    </Link>
                     <p className="text-xs text-muted-foreground">
                       {count(category.count)}
                     </p>
@@ -314,20 +338,22 @@ export function CategoryBreakdown({
                         kind === 'expense'
                           ? '{percentage} of expenses'
                           : '{percentage} of income',
-                        { percentage },
+                        { percentage: conceal(percentage) },
                       )}
                     </p>
                   </div>
                 </div>
-                <div
-                  aria-hidden="true"
-                  className="h-2 overflow-hidden rounded-full bg-muted"
-                >
+                {!privateAmounts && (
                   <div
-                    className={`h-full rounded-full ${kind === 'expense' ? 'bg-destructive' : 'bg-primary'}`}
-                    style={{ width: barWidth }}
-                  />
-                </div>
+                    aria-hidden="true"
+                    className="h-2 overflow-hidden rounded-full bg-muted"
+                  >
+                    <div
+                      className={`h-full rounded-full ${kind === 'expense' ? 'bg-destructive' : 'bg-primary'}`}
+                      style={{ width: barWidth }}
+                    />
+                  </div>
+                )}
               </li>
             )
           })}

@@ -74,7 +74,7 @@ export function SavingsMovementForm({
     setValue,
     setError,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<SavingsMovementValues>({
     resolver: zodResolver(savingsMovementSchema(language)),
     defaultValues: {
@@ -98,6 +98,7 @@ export function SavingsMovementForm({
     : reservedAmount(allocations, selectedGoal || null, selectedSource)
   return (
     <FormCard
+      dirty={isDirty}
       title={
         record
           ? contribution
@@ -148,9 +149,9 @@ export function SavingsMovementForm({
                 (account) => account.currency === event.target.value,
               )
               const id = matches.length === 1 ? matches[0].id : ''
-              setValue('from_account_id', id)
-              setValue('to_account_id', id)
-              setValue('goal_id', '')
+              setValue('from_account_id', id, { shouldDirty: true })
+              setValue('to_account_id', id, { shouldDirty: true })
+              setValue('goal_id', '', { shouldDirty: true })
             },
           })}
           className={inputClass}
@@ -192,7 +193,9 @@ export function SavingsMovementForm({
                   !selectedDestination ||
                   selectedDestination === selectedSource
                 )
-                  setValue('to_account_id', event.target.value)
+                  setValue('to_account_id', event.target.value, {
+                    shouldDirty: true,
+                  })
               },
             })}
             className={inputClass}

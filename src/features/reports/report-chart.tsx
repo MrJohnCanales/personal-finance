@@ -1,4 +1,6 @@
 import { useLocale } from '@/app/locale-context'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import {
   Bar,
   CartesianGrid,
@@ -10,14 +12,32 @@ import {
   YAxis,
 } from 'recharts'
 import { Card } from '@/components/ui/card'
-import { chartDate } from '@/lib/financial-period'
-import type { ReportSnapshot } from './report-domain'
+import { chartDate, type DateRange } from '@/lib/financial-period'
+import {
+  reportBucketRange,
+  reportTransactionsLink,
+  type ReportSnapshot,
+} from './report-domain'
 
 type TrendPoint = ReportSnapshot['trend'][number]
 const tickStyle = { fill: 'var(--muted-foreground)', fontSize: 11 }
 
-export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
+export function ReportTrendChart({
+  report,
+  range,
+}: {
+  report: ReportSnapshot
+  range: DateRange
+}) {
   const { t, money, chartLabel, locale } = useLocale()
+  const navigate = useNavigate()
+  const [chosenPeriod, setChosenPeriod] = useState('')
+  const selected =
+    report.trend.find((point) => point.date === chosenPeriod) ?? report.trend[0]
+  const linkFor = (point: TrendPoint) =>
+    reportTransactionsLink(
+      reportBucketRange(point.date, report.granularity, range),
+    )
   // Keep the exact string totals for labels and tooltips. Numeric conversions
   // are exclusively used for the coordinate system of the chart.
   const plot = report.trend.map((point) => ({
@@ -57,11 +77,21 @@ export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
               {t('Net balance')}
             </span>
           </div>
-          <ResponsiveContainer width="100%" height={300} minWidth={0}>
+          <ResponsiveContainer
+            width="100%"
+            height={300}
+            minWidth={0}
+            className="cursor-pointer"
+          >
             <ComposedChart
               data={plot}
               margin={{ top: 8, right: 8, bottom: 8, left: 0 }}
               accessibilityLayer
+              onClick={(state) => {
+                const index = state.activeTooltipIndex
+                if (index !== undefined && report.trend[Number(index)])
+                  navigate(linkFor(report.trend[Number(index)]))
+              }}
             >
               <CartesianGrid
                 stroke="var(--border)"
@@ -139,6 +169,30 @@ export function ReportTrendChart({ report }: { report: ReportSnapshot }) {
               />
             </ComposedChart>
           </ResponsiveContainer>
+          {selected && (
+            <div className="flex flex-wrap items-end gap-2 border-t border-border pt-3">
+              <label className="min-w-0 flex-1 space-y-1.5 text-sm font-medium">
+                <span>{t('Explore report period')}</span>
+                <select
+                  className="min-h-11 w-full rounded-xl border border-border bg-card px-3"
+                  value={selected.date}
+                  onChange={(event) => setChosenPeriod(event.target.value)}
+                >
+                  {report.trend.map((point) => (
+                    <option key={point.date} value={point.date}>
+                      {chartLabel(chartDate(point.date), report.granularity)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Link
+                className="inline-flex min-h-11 items-center rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground"
+                to={linkFor(selected)}
+              >
+                {t('View transactions')}
+              </Link>
+            </div>
+          )}
         </>
       ) : (
         <div className="grid min-h-52 place-items-center rounded-lg bg-muted/40 p-5 text-center text-sm text-muted-foreground">

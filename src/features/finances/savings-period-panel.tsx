@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { PiggyBank } from 'lucide-react'
+import { ChevronDown, PiggyBank } from 'lucide-react'
 import { useLocale } from '@/app/locale-context'
 import { Card } from '@/components/ui/card'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { ErrorNotice } from '@/components/ui/form-controls'
 import { chartDate, type DateRange } from '@/lib/financial-period'
 import type { Message } from '@/lib/i18n'
@@ -19,70 +20,74 @@ const flows = [
 ] as const satisfies { key: keyof SavingsPeriodMetrics; label: Message }[]
 
 const balanceMetrics = [
-  { key: 'reserved', label: 'Reserved savings' },
-  { key: 'available', label: 'Available balance' },
   { key: 'total', label: 'Total balance' },
+  { key: 'available', label: 'Available balance' },
+  { key: 'reserved', label: 'Reserved savings' },
 ] as const satisfies { key: keyof SavingsPeriodMetrics; label: Message }[]
 
 function SavingsPeriodCard({
   row,
   to,
+  compact,
 }: {
   row: SavingsPeriodMetrics
   to: string
+  compact: boolean
 }) {
   const { t, money, date } = useLocale()
   return (
-    <Card className="min-w-0 space-y-4">
+    <Card
+      className={compact ? 'min-w-0 space-y-2 p-3 sm:p-4' : 'min-w-0 space-y-4'}
+    >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">{row.currency}</h3>
-        <PiggyBank
-          size={22}
-          className="shrink-0 text-primary"
-          aria-hidden="true"
-        />
-      </div>
-      <div className="rounded-xl bg-primary/5 p-3">
-        <p className="text-sm text-muted-foreground">
-          {t('Net savings contribution')}
-        </p>
-        <p
-          className={`mt-1 break-all text-2xl font-bold tabular-nums ${BigInt(row.net) < 0n ? 'text-destructive' : 'text-primary'}`}
+        <h3
+          className={
+            compact
+              ? 'text-sm font-semibold text-muted-foreground'
+              : 'font-semibold'
+          }
         >
-          {money(row.net, row.currency)}
-        </p>
+          {row.currency}
+        </h3>
+        {!compact && (
+          <PiggyBank
+            size={22}
+            className="shrink-0 text-primary"
+            aria-hidden="true"
+          />
+        )}
       </div>
-      <dl className="grid grid-cols-2 gap-3 text-sm">
-        {flows.map(({ key, label }) => (
-          <div key={key} className="min-w-0">
-            <dt className="text-muted-foreground">{t(label)}</dt>
-            <dd className="break-all font-semibold tabular-nums">
-              {money(row[key], row.currency)}
-            </dd>
+      <div
+        className={
+          compact ? 'space-y-2' : 'space-y-3 rounded-xl bg-muted/55 p-3 sm:p-4'
+        }
+      >
+        {!compact && (
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h4 className="text-sm font-semibold">{t('Account balances')}</h4>
+            <p className="text-xs text-muted-foreground">
+              {t('As of {date}', { date: date(to) })}
+            </p>
           </div>
-        ))}
-        <div className="min-w-0">
-          <dt className="text-muted-foreground">
-            {t('Opening reserved savings')}
-          </dt>
-          <dd className="break-all font-semibold tabular-nums">
-            {money(row.opening_reserved, row.currency)}
-          </dd>
-        </div>
-      </dl>
-      <div className="space-y-3 border-t border-border pt-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h4 className="text-sm font-semibold">{t('Account balances')}</h4>
-          <p className="text-xs text-muted-foreground">
-            {t('As of {date}', { date: date(to) })}
-          </p>
-        </div>
-        <dl className="grid grid-cols-2 gap-3 text-sm">
-          {balanceMetrics.map(({ key, label }) => (
-            <div key={key} className="min-w-0">
+        )}
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+          {(compact
+            ? [balanceMetrics[1], balanceMetrics[2]]
+            : balanceMetrics
+          ).map(({ key, label }) => (
+            <div
+              key={key}
+              className={
+                compact && key === 'reserved'
+                  ? 'col-span-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1'
+                  : key === (compact ? 'available' : 'total')
+                    ? 'col-span-2 min-w-0'
+                    : 'min-w-0'
+              }
+            >
               <dt className="text-muted-foreground">{t(label)}</dt>
               <dd
-                className={`break-all font-semibold tabular-nums ${key === 'reserved' ? 'text-primary' : ''}`}
+                className={`break-words font-semibold tabular-nums ${key === (compact ? 'available' : 'total') ? 'text-2xl tracking-tight sm:text-3xl' : ''} ${key === 'reserved' ? 'text-primary' : ''}`}
               >
                 {money(row[key], row.currency)}
               </dd>
@@ -90,6 +95,85 @@ function SavingsPeriodCard({
           ))}
         </dl>
       </div>
+      <details
+        className={
+          compact
+            ? 'group border-t border-border'
+            : 'group rounded-xl border border-border'
+        }
+        open={!compact}
+      >
+        <summary
+          aria-label={`${t(compact ? 'Balance and savings details' : 'Net savings contribution')} (${row.currency})`}
+          className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden ${compact ? 'py-1' : 'rounded-xl bg-primary/5 p-3'}`}
+        >
+          <div
+            className={
+              compact
+                ? 'flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-0'
+                : 'min-w-0'
+            }
+          >
+            <p className="text-sm text-muted-foreground">
+              {t(
+                compact
+                  ? 'Balance and savings details'
+                  : 'Net savings contribution',
+              )}
+            </p>
+            {!compact && (
+              <p
+                className={`mt-1 break-words text-lg font-bold tabular-nums ${BigInt(row.net) < 0n ? 'text-destructive' : 'text-primary'}`}
+              >
+                {money(row.net, row.currency)}
+              </p>
+            )}
+          </div>
+          <ChevronDown
+            size={18}
+            className="shrink-0 text-muted-foreground group-open:rotate-180"
+            aria-hidden="true"
+          />
+        </summary>
+        <dl className="grid grid-cols-2 gap-3 p-3 text-sm">
+          {compact && (
+            <>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t('Total balance')}</dt>
+                <dd className="break-words font-semibold tabular-nums">
+                  {money(row.total, row.currency)}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">
+                  {t('Net savings contribution')}
+                </dt>
+                <dd
+                  className={`break-words font-semibold tabular-nums ${BigInt(row.net) < 0n ? 'text-destructive' : 'text-primary'}`}
+                >
+                  {money(row.net, row.currency)}
+                </dd>
+              </div>
+            </>
+          )}
+          {flows.map(({ key, label }) => (
+            <div key={key} className="min-w-0">
+              <dt className="text-muted-foreground">{t(label)}</dt>
+              <dd className="break-all font-semibold tabular-nums">
+                {money(row[key], row.currency)}
+              </dd>
+            </div>
+          ))}
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">
+              {t('Opening reserved savings')}
+            </dt>
+            <dd className="break-all font-semibold tabular-nums">
+              {money(row.opening_reserved, row.currency)}
+            </dd>
+          </div>
+        </dl>
+      </details>
     </Card>
   )
 }
@@ -286,13 +370,15 @@ export function SavingsPeriodPanel({
   range,
   previous = null,
   granularity = null,
+  compact = false,
 }: {
   owner: string
   range: DateRange
   previous?: DateRange | null
   granularity?: 'month' | 'year' | null
+  compact?: boolean
 }) {
-  const { t } = useLocale()
+  const { t, date } = useLocale()
   const selection = { range, previous, granularity }
   const query = useQuery({
     queryKey: savingsPeriodKey(owner, selection),
@@ -301,29 +387,47 @@ export function SavingsPeriodPanel({
 
   return (
     <section className="space-y-3" aria-labelledby="savings-period-heading">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        className={
+          compact
+            ? 'grid gap-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center'
+            : 'flex flex-wrap items-center justify-between gap-2'
+        }
+      >
         <h2 id="savings-period-heading" className="text-xl font-semibold">
-          {t('Savings activity')}
+          {t(compact ? 'Account balances and savings' : 'Savings activity')}
         </h2>
-        <Link
-          to="/finances/savings"
-          className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
-        >
-          {t('Manage savings')}
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-4">
+          {compact && (
+            <p className="mr-auto text-xs text-muted-foreground">
+              {t('As of {date}', { date: date(range.to) })}
+            </p>
+          )}
+          {compact && (
+            <Link
+              to="/finances/accounts"
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+            >
+              {t('Accounts')}
+            </Link>
+          )}
+          <Link
+            to="/finances/savings"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+          >
+            {t(compact ? 'Savings' : 'Manage savings')}
+          </Link>
+        </div>
       </div>
-      <p className="text-sm text-muted-foreground">
-        {t(
-          'Savings activity is shown in the original account currency. Net savings contribution subtracts withdrawals and savings-funded expenses from money saved.',
-        )}
-      </p>
+      {!compact && (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'Savings activity is shown in the original account currency. Net savings contribution subtracts withdrawals and savings-funded expenses from money saved.',
+          )}
+        </p>
+      )}
       {query.isPending ? (
-        <Card
-          role="status"
-          className="py-6 text-center text-sm text-muted-foreground"
-        >
-          {t('Loading savings activity...')}
-        </Card>
+        <LoadingSkeleton label={t('Loading savings activity...')} />
       ) : query.isError ? (
         <ErrorNotice
           message={query.error.message}
@@ -333,7 +437,12 @@ export function SavingsPeriodPanel({
         <>
           <div className="grid gap-3 lg:grid-cols-2">
             {query.data.current.map((row) => (
-              <SavingsPeriodCard key={row.currency} row={row} to={range.to} />
+              <SavingsPeriodCard
+                key={row.currency}
+                row={row}
+                to={range.to}
+                compact={compact}
+              />
             ))}
           </div>
           {granularity && (

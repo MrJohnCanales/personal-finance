@@ -8,6 +8,8 @@ import { LanguageSelect } from '@/components/ui/language-select'
 import type { Message } from '@/lib/i18n'
 import { CurrencyPreferences } from './currency-preferences'
 import { InstallPanel } from './install-panel'
+import { usePrivacy } from '@/app/privacy-context'
+import { Button } from '@/components/ui/form-controls'
 
 const options = [
   { value: 'light', label: 'Light', icon: Sun },
@@ -18,19 +20,14 @@ const options = [
 export function SettingsPage() {
   const { t } = useLocale()
   const { theme, setTheme } = useTheme()
+  const { hidden, toggle } = usePrivacy()
   return (
     <>
-      <PageHeading
-        title={t('Settings')}
-        description={t('Manage your personal preferences.')}
-      />
-      <Card>
+      <PageHeading title={t('Settings')} />
+      <Card className="grid items-start gap-5 lg:grid-cols-2">
         <fieldset>
           <legend className="font-semibold">{t('Appearance')}</legend>
-          <p className="mt-1 mb-5 text-sm text-muted-foreground">
-            {t('Choose how the application looks on this device.')}
-          </p>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-3 gap-2">
             {options.map(({ value, label, icon: Icon }) => (
               <label
                 key={value}
@@ -50,13 +47,21 @@ export function SettingsPage() {
             ))}
           </div>
         </fieldset>
+        <div className="space-y-3 border-t border-border pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
+          <h2 className="font-semibold">{t('Language')}</h2>
+          <LanguageSelect hideLabel />
+        </div>
       </Card>
-      <Card className="mt-5 space-y-3">
-        <h2 className="font-semibold">{t('Language')}</h2>
+      <Card className="space-y-3">
+        <h2 className="font-semibold">{t('Balance privacy mode')}</h2>
         <p className="text-sm text-muted-foreground">
-          {t('Choose your preferred language for this device.')}
+          {t(
+            'Conceal displayed financial amounts, percentages and charts. Amounts in active editing fields remain visible.',
+          )}
         </p>
-        <LanguageSelect />
+        <Button aria-pressed={hidden} onClick={toggle}>
+          {t(hidden ? 'Show financial amounts' : 'Hide financial amounts')}
+        </Button>
       </Card>
       <CurrencyPreferences />
       <InstallPanel />

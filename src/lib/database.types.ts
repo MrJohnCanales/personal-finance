@@ -2,7 +2,7 @@ export type Currency = 'NIO' | 'USD'
 export type TransactionKind = 'income' | 'expense'
 export type AccountKind = 'cash' | 'bank' | 'credit' | 'other'
 export type RecurringFrequency = 'weekly' | 'monthly'
-type Owned = { id: string; user_id: string }
+type Owned = { id: string; user_id: string; undo_version?: string }
 export type Account = Owned & {
   name: string
   kind: AccountKind
@@ -91,12 +91,14 @@ type Profile = {
 type Category = {
   id: string
   user_id: string
+  undo_version?: string
   name: string
   kind: TransactionKind
 }
 type Transaction = {
   id: string
   user_id: string
+  undo_version?: string
   category_id: string
   kind: TransactionKind
   amount_minor: number
