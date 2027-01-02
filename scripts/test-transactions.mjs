@@ -111,6 +111,60 @@ try {
     transaction_date: '2026-12-15',
     exchange_rate: '36.1234',
   }
+  const nioExpense = await data.saveTransaction(owner, {
+    ...base,
+    amount: '36.50',
+    currency: 'NIO',
+    account_id: accountIds.USD,
+    exchange_rate: '36.50',
+  })
+  const usdExpense = await data.saveTransaction(owner, {
+    ...base,
+    amount: '1.00',
+    currency: 'USD',
+    account_id: accountIds.NIO,
+    exchange_rate: '36.50',
+  })
+  const crossCurrency = await client
+    .from('transactions')
+    .select('id,currency,amount_minor,account_currency,exchange_rate')
+    .in('id', [nioExpense, usdExpense])
+  assert.ok(!crossCurrency.error)
+  assert.deepEqual(
+    crossCurrency.data.find((row) => row.id === nioExpense),
+    {
+      id: nioExpense,
+      currency: 'NIO',
+      amount_minor: 3650,
+      account_currency: 'USD',
+      exchange_rate: 365000,
+    },
+  )
+  assert.deepEqual(
+    crossCurrency.data.find((row) => row.id === usdExpense),
+    {
+      id: usdExpense,
+      currency: 'USD',
+      amount_minor: 100,
+      account_currency: 'NIO',
+      exchange_rate: 365000,
+    },
+  )
+  const balances = await client.rpc('account_balances', {
+    p_owner: owner,
+    p_to: base.transaction_date,
+  })
+  assert.ok(!balances.error)
+  assert.equal(
+    balances.data.find((row) => row.id === accountIds.USD).balance,
+    '-100',
+  )
+  assert.equal(
+    balances.data.find((row) => row.id === accountIds.NIO).balance,
+    '-3650',
+  )
+  await data.deleteTransaction(owner, nioExpense)
+  await data.deleteTransaction(owner, usdExpense)
   for (let index = 0; index < 22; index++) {
     await data.saveTransaction(owner, {
       ...base,

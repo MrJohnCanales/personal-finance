@@ -1,3 +1,4 @@
+import type { Currency } from '@/lib/database.types'
 import type { Language } from '@/lib/i18n'
 
 // Store NIO per USD in ten-thousandths, without binary decimal calculations.
@@ -17,4 +18,19 @@ export function parseExchangeRate(
 export function formatExchangeRate(rate: number): string {
   const scaled = BigInt(rate)
   return `${scaled / 10000n}.${String(scaled % 10000n).padStart(4, '0')}`
+}
+
+// Match PostgreSQL convert_minor rounding using exact integer arithmetic.
+export function convertMinor(
+  amount: number,
+  source: Currency,
+  target: Currency,
+  rate: number,
+): bigint {
+  const minor = BigInt(amount)
+  const scaledRate = BigInt(rate)
+  if (source === target) return minor
+  return source === 'USD'
+    ? (minor * scaledRate + 5000n) / 10000n
+    : (minor * 10000n + scaledRate / 2n) / scaledRate
 }

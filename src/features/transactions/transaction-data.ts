@@ -23,6 +23,11 @@ function checkError(
 ) {
   if (!error) return
   checkSavingsError(error)
+  if (
+    error.code === '23514' &&
+    error.message === 'Set an exchange rate in Settings.'
+  )
+    throw new Error(error.message)
   if (error.code === '23505')
     throw new Error('A category with this name and type already exists.')
   if (error.code === '23503')
