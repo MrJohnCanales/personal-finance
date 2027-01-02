@@ -74,6 +74,13 @@ export function TransactionForm({
   const [addingCategory, setAddingCategory] = useState(false)
   const [categoryCreated, setCategoryCreated] = useState(false)
   const returnCategoryFocus = useRef(false)
+  const [currencyChosen, setCurrencyChosen] = useState(
+    Boolean(transaction || template),
+  )
+  const [accountChosen, setAccountChosen] = useState(
+    Boolean(transaction || template || initialAccount),
+  )
+  const sameCurrencyRequired = Boolean(savingsMode || transaction?.from_savings)
   const source = transaction ?? template
   const defaultCurrency =
     source?.currency ??
@@ -83,6 +90,7 @@ export function TransactionForm({
     accounts.filter((account) => account.currency === currency)
   const defaultAccount = (currency: Account['currency']) => {
     const matches = matchingAccounts(currency)
+    if (!sameCurrencyRequired && accounts.length === 1) return accounts[0].id
     return matches.length === 1 ? matches[0].id : ''
   }
   const {
@@ -122,7 +130,7 @@ export function TransactionForm({
   })
   const { allowLeave, confirmDiscard } = useUnsavedChanges(isDirty)
   useEffect(() => {
-    setFocus('amount')
+    if (window.matchMedia('(min-width: 768px)').matches) setFocus('amount')
   }, [setFocus])
   const kind = useWatch({ control, name: 'kind' })
   const currency = useWatch({ control, name: 'currency' })
@@ -194,11 +202,13 @@ export function TransactionForm({
         !accounts.some(
           (account) =>
             account.id === values.account_id &&
-            account.currency === values.currency,
+            (!sameCurrencyRequired || account.currency === values.currency),
         )
       ) {
         setError('account_id', {
-          message: 'Select an account in the transaction currency.',
+          message: sameCurrencyRequired
+            ? 'Select an account in the transaction currency.'
+            : 'Select an account.',
         })
         return
       }
@@ -224,9 +234,9 @@ export function TransactionForm({
     <Modal
       aria-labelledby={titleId}
       onDismiss={requestClose}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden md:left-auto md:w-[min(100%,36rem)] md:border-l md:border-border md:shadow-2xl"
+      className="transaction-editor fixed inset-0 m-0 max-h-none w-full max-w-none overflow-hidden md:left-auto md:w-[min(100%,36rem)] md:border-l md:border-border md:shadow-2xl"
     >
-      <Card className="relative flex h-full min-h-0 flex-col rounded-none border-0 p-0 shadow-none sm:p-0">
+      <Card className="relative flex h-full min-h-0 min-w-0 flex-col rounded-none border-0 p-0 shadow-none sm:p-0">
         <h2
           id={titleId}
           className="border-b border-border px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-4 pr-16 text-xl font-semibold sm:px-6 sm:pr-16"
@@ -246,7 +256,7 @@ export function TransactionForm({
           <X size={22} aria-hidden="true" />
         </Button>
         {addingCategory && (
-          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-x-none p-4 sm:p-6">
             <CategoryForm
               owner={owner}
               fixedKind={kind}
@@ -268,11 +278,11 @@ export function TransactionForm({
           onSubmit={submit(false)}
           noValidate
           className={cn(
-            'flex min-h-0 flex-1 flex-col',
+            'flex min-h-0 min-w-0 flex-1 flex-col',
             addingCategory && 'hidden',
           )}
         >
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+          <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain overscroll-x-none px-4 py-4 sm:px-6 sm:py-5">
             {(transaction?.from_savings || savingsMode) && (
               <p className="rounded-xl bg-primary/10 p-3 text-sm font-medium text-primary">
                 {t('Paid from savings')}
@@ -286,10 +296,10 @@ export function TransactionForm({
             )}
             <fieldset
               disabled={save.isPending || addingCategory}
-              className="grid gap-4 sm:grid-cols-2"
+              className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2"
             >
               {!savingsMode && (
-                <fieldset className="space-y-2 sm:col-span-2">
+                <fieldset className="min-w-0 space-y-2 sm:col-span-2">
                   <legend className="text-sm font-medium">
                     {t('Income or expense')}
                   </legend>
@@ -301,7 +311,7 @@ export function TransactionForm({
                         <label
                           key={value}
                           className={cn(
-                            'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary',
+                            'flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary',
                             kind === value &&
                               (value === 'expense'
                                 ? 'border-destructive/50 bg-destructive/10 text-destructive'
@@ -331,29 +341,35 @@ export function TransactionForm({
                   </div>
                 </fieldset>
               )}
-              <div className="space-y-2 rounded-xl bg-muted/60 p-3 sm:col-span-2">
+              <div className="min-w-0 space-y-2 rounded-xl bg-muted/60 p-3 sm:col-span-2">
                 <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
                   <Field label={t('Amount')} error={errors.amount?.message}>
                     <input
-                      {...register('amount')}
+                      {...register('amount', {
+                        onChange: () => {
+                          setCurrencyChosen(true)
+                        },
+                      })}
                       className={cn(
                         inputClass,
                         'min-h-20 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl',
                       )}
                       inputMode="decimal"
                       placeholder="0.00"
-                      autoFocus
                     />
                   </Field>
                   <Field label={t('Currency')} error={errors.currency?.message}>
                     <select
                       {...register('currency', {
                         onChange: (event) => {
-                          setValue(
-                            'account_id',
-                            defaultAccount(event.target.value),
-                            { shouldValidate: true, shouldDirty: true },
-                          )
+                          setCurrencyChosen(true)
+                          if (sameCurrencyRequired || !accountChosen)
+                            setValue(
+                              'account_id',
+                              defaultAccount(event.target.value) ||
+                                (sameCurrencyRequired ? '' : selectedAccount),
+                              { shouldValidate: true, shouldDirty: true },
+                            )
                           if (savingsMode)
                             setValue('goal_id', '', { shouldDirty: true })
                         },
@@ -371,7 +387,7 @@ export function TransactionForm({
                 </p>
               </div>
               {savingsMode && (
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                   <Field
                     label={t('Savings allocation')}
                     error={errors.goal_id?.message}
@@ -398,7 +414,7 @@ export function TransactionForm({
                   )}
                 </div>
               )}
-              <div className="space-y-1.5 sm:col-span-2">
+              <div className="min-w-0 space-y-1.5 sm:col-span-2">
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="min-w-28 flex-1">
                     <Controller
@@ -444,7 +460,7 @@ export function TransactionForm({
                   </p>
                 )}
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Field
                   label={t('Financial account')}
                   error={errors.account_id?.message}
@@ -452,10 +468,15 @@ export function TransactionForm({
                   <select
                     {...register('account_id', {
                       onChange: (event) => {
+                        setAccountChosen(true)
                         const account = accounts.find(
                           (item) => item.id === event.target.value,
                         )
-                        if (account && account.currency !== currency) {
+                        if (
+                          account &&
+                          account.currency !== currency &&
+                          (sameCurrencyRequired || !currencyChosen)
+                        ) {
                           setValue('currency', account.currency, {
                             shouldValidate: true,
                             shouldDirty: true,
@@ -480,14 +501,27 @@ export function TransactionForm({
                     {t('An account is required for every transaction.')}
                   </p>
                 )}
-                {matchingAccounts(currency).length === 0 && (
-                  <Link
-                    to="/finances/accounts"
-                    className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
-                  >
-                    {t('Create an account in this currency')}
-                  </Link>
-                )}
+                {sameCurrencyRequired &&
+                  matchingAccounts(currency).length === 0 && (
+                    <Link
+                      to="/finances/accounts"
+                      className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+                    >
+                      {t('Create an account in this currency')}
+                    </Link>
+                  )}
+                {!sameCurrencyRequired &&
+                  accounts.some(
+                    (account) =>
+                      account.id === selectedAccount &&
+                      account.currency !== currency,
+                  ) && (
+                    <p className="text-xs text-muted-foreground">
+                      {t(
+                        'This transaction will be converted to the account currency using its recorded exchange rate.',
+                      )}
+                    </p>
+                  )}
               </div>
               <Field label={t('Date')} error={errors.transaction_date?.message}>
                 <input
@@ -497,7 +531,7 @@ export function TransactionForm({
                   aria-invalid={Boolean(errors.transaction_date)}
                 />
               </Field>
-              <div className="sm:col-span-2">
+              <div className="min-w-0 sm:col-span-2">
                 <Field
                   label={t('Description (optional)')}
                   error={errors.description?.message}
@@ -511,9 +545,16 @@ export function TransactionForm({
                 </Field>
               </div>
               <details
-                className="group rounded-xl border border-border sm:col-span-2"
+                className="group min-w-0 rounded-xl border border-border sm:col-span-2"
                 open={Boolean(
-                  transaction?.exchange_rate || errors.exchange_rate,
+                  transaction?.exchange_rate ||
+                  errors.exchange_rate ||
+                  (!sameCurrencyRequired &&
+                    accounts.some(
+                      (account) =>
+                        account.id === selectedAccount &&
+                        account.currency !== currency,
+                    )),
                 )}
               >
                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium hover:bg-muted [&::-webkit-details-marker]:hidden">
@@ -546,7 +587,7 @@ export function TransactionForm({
             </fieldset>
             {save.isError && <ErrorNotice message={save.error.message} />}
           </div>
-          <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">
+          <div className="grid min-w-0 shrink-0 grid-cols-2 gap-2 border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">
             <Button
               onClick={requestClose}
               className={

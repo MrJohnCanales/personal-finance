@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
@@ -261,6 +267,77 @@ describe('Transaction management', () => {
       expect.objectContaining({ amount: '5.25', currency: 'USD' }),
       undefined,
     )
+  })
+
+  it.each([
+    ['USD', 'NIO', '502acfa5-0fbc-43b9-938d-27bca9a3416e'],
+    ['NIO', 'USD', '52e2aa3a-9927-46ff-9601-123f96b5c79c'],
+  ])(
+    'keeps a %s account selected for a %s transaction',
+    async (accountCurrency, currency, accountId) => {
+      const user = userEvent.setup()
+      show(<TransactionsPage />, '/transactions?new=1')
+      const fields = within(
+        await screen.findByRole('dialog', { name: 'New transaction' }),
+      )
+      await user.selectOptions(
+        fields.getByLabelText('Financial account'),
+        accountId,
+      )
+      expect(fields.getByLabelText('Currency')).toHaveValue(accountCurrency)
+      await user.selectOptions(fields.getByLabelText('Currency'), currency)
+      expect(fields.getByLabelText('Financial account')).toHaveValue(accountId)
+      await user.selectOptions(fields.getByLabelText('Category'), expense.id)
+      await user.type(fields.getByLabelText('Amount'), '36.50')
+      await user.type(
+        fields.getByLabelText('Exchange rate (NIO per USD)'),
+        '36.50',
+      )
+      await user.click(fields.getByRole('button', { name: 'Save transaction' }))
+      await waitFor(() =>
+        expect(api.saveTransaction).toHaveBeenCalledWith(
+          owner,
+          expect.objectContaining({
+            currency,
+            account_id: accountId,
+            amount: '36.50',
+            exchange_rate: '36.50',
+          }),
+          undefined,
+        ),
+      )
+    },
+  )
+
+  it('shows the original amount and converted account amount and opens edit after touch-style blur', async () => {
+    api.listTransactions.mockResolvedValue({
+      rows: [
+        {
+          ...transaction,
+          amount_minor: 3650,
+          account_id: '502acfa5-0fbc-43b9-938d-27bca9a3416e',
+          exchange_rate: 365000,
+        },
+      ],
+      count: 1,
+    })
+    const user = userEvent.setup()
+    show(<TransactionsPage />)
+    await screen.findByText('Account amount USD 1.00')
+    expect(screen.getByText(/NIO 36.50/)).toBeInTheDocument()
+    const menu = screen.getByLabelText(/Actions for transaction dated/)
+    await user.click(menu)
+    fireEvent.blur(menu, { relatedTarget: null })
+    fireEvent.blur(menu, { relatedTarget: document.body })
+    expect(menu).toHaveAttribute('aria-expanded', 'true')
+    await user.click(
+      screen.getByRole('button', { name: /Edit transaction dated/ }),
+    )
+    const editor = await screen.findByRole('dialog', {
+      name: 'Edit transaction',
+    })
+    expect(within(editor).getByLabelText('Currency')).toHaveValue('NIO')
+    expect(within(editor).getByLabelText('Amount')).toHaveValue('36.50')
   })
 
   it('prefills the most recently used account and category after navigating away and back', async () => {

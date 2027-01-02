@@ -106,3 +106,34 @@
 .setup-progress::-moz-progress-bar {
   background: var(--primary);
 }
+
+.transaction-editor {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.transaction-editor :is(fieldset, input, select, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.transaction-editor input[type='date'] {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.transaction-editor input[type='date']::-webkit-date-and-time-value {
+  min-inline-size: 0;
+  text-align: start;
+}
+
+.transaction-editor textarea {
+  resize: vertical;
+}
+
+.transaction-editor[open] {
+  animation: none;
+}

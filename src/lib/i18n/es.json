@@ -298,6 +298,8 @@
   "Manage accounts": "Gestionar cuentas",
   "New account": "Nueva cuenta",
   "Edit account": "Editar cuenta",
+  "Account amount": "Monto en la cuenta",
+  "This transaction will be converted to the account currency using its recorded exchange rate.": "Esta transacción se convertirá a la moneda de la cuenta usando su tipo de cambio registrado.",
   "Account balances": "Saldos de cuentas",
   "Account name": "Nombre de la cuenta",
   "Account type": "Tipo de cuenta",

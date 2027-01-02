@@ -340,10 +340,28 @@ try {
     '23503',
     'Cross-owner transaction assignment',
   )
-  reject(
-    await a.from('transactions').update({ account_id: usd }).eq('id', assigned),
-    '23503',
+  const convertedAssignment = valid(
+    await a
+      .from('transactions')
+      .update({ account_id: usd })
+      .eq('id', assigned)
+      .select('currency, amount_minor, account_currency, exchange_rate')
+      .single(),
     'Cross-currency transaction assignment',
+  )
+  assert.equal(convertedAssignment.currency, 'NIO')
+  assert.equal(convertedAssignment.amount_minor, 302)
+  assert.equal(convertedAssignment.account_currency, 'USD')
+  assert.ok(
+    convertedAssignment.exchange_rate > 0,
+    'Recorded default exchange rate',
+  )
+  valid(
+    await a
+      .from('transactions')
+      .update({ account_id: cash })
+      .eq('id', assigned),
+    'Restore original assignment',
   )
   reject(
     await a.from('accounts').delete().eq('id', cash),

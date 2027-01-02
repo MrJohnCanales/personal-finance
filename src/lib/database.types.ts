@@ -110,6 +110,7 @@ type Transaction = {
   recurring_id: string | null
   recurring_due_date: string | null
   exchange_rate: number | null
+  account_currency?: Currency | null
   from_savings: boolean
   savings_goal_id: string | null
 }
@@ -171,7 +172,7 @@ export type Database = {
           },
           Relationship<
             'transactions_account_fk',
-            ['user_id', 'account_id', 'currency'],
+            ['user_id', 'account_id', 'account_currency'],
             'accounts',
             ['user_id', 'id', 'currency']
           >,

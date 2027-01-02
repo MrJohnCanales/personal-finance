@@ -1,3 +1,4 @@
+import { convertMinor } from '@/lib/exchange-rate'
 import { useLocale } from '@/app/locale-context'
 import { useRecordUndo } from '@/app/use-record-undo'
 import { financeKey, listAccounts } from '@/features/finances/finance-data'
@@ -337,6 +338,22 @@ function TransactionManager({ owner }: { owner: string }) {
                           {kindLabel(transaction.kind)} ·{' '}
                         </span>
                         <span>{account?.name ?? t('Unassigned')}</span>
+                        {account &&
+                          account.currency !== transaction.currency &&
+                          transaction.exchange_rate && (
+                            <span className="block">
+                              {t('Account amount')}{' '}
+                              {money(
+                                convertMinor(
+                                  transaction.amount_minor,
+                                  transaction.currency,
+                                  account.currency,
+                                  transaction.exchange_rate,
+                                ),
+                                account.currency,
+                              )}
+                            </span>
+                          )}
                         {transaction.from_savings && (
                           <span> · {t('Paid from savings')}</span>
                         )}
